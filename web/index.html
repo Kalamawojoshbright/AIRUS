@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#07131f">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <title>AIRUS — Digital Protection</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="AIRUS home">
+        <span class="brand-mark" aria-hidden="true">A</span>
+        <span>AIRUS<small>BY KALAX TECHNOLOGIES</small></span>
+      </a>
+      <div class="topbar-status"><span class="live-dot"></span> LOCAL PROTECTION DEMO</div>
+      <button id="theme-toggle" class="icon-button" type="button" aria-label="Switch color theme">◐</button>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div>
+          <p class="eyebrow">YOUR DIGITAL BODYGUARD</p>
+          <h1>Think before they<br><span>make you act.</span></h1>
+          <p class="hero-copy">A clear second opinion for suspicious messages, links, and payment pressure.</p>
+        </div>
+        <div class="hero-badge" aria-label="Protection mode: local demo">
+          <span class="shield-icon">✓</span>
+          <span><strong>Protection demo</strong><small>Processed by this local demo</small></span>
+        </div>
+      </section>
+
+      <nav class="pillar-nav" aria-label="AIRUS protection pillars">
+        <a class="pillar active" href="#unmask"><span>01</span> UNMASK</a>
+        <a class="pillar" href="#decoy"><span>02</span> TRAP <i>SIMULATION</i></a>
+        <a class="pillar" href="#scam-dna"><span>03</span> PREDICT <i>FOUNDATION</i></a>
+        <a class="pillar" href="#evidence"><span>04</span> PROSECUTE</a>
+      </nav>
+
+      <section class="workspace-grid">
+        <article class="panel analysis-panel" id="unmask">
+          <div class="section-heading">
+            <div><p class="eyebrow">MESSAGE CHECK</p><h2>Unmask a message</h2></div>
+            <span class="tag">RULE-BASED · LOCAL</span>
+          </div>
+          <label for="message-input">Paste a suspicious message to inspect</label>
+          <textarea id="message-input" maxlength="5000" placeholder="Paste text here. AIRUS will check for pressure, requests for private codes, payment instructions, and risky link indicators."></textarea>
+          <div class="form-footer">
+            <span id="char-count">0 / 5000</span>
+            <button id="analyze-button" class="primary-button" type="button">Analyze message <span aria-hidden="true">→</span></button>
+          </div>
+          <p class="privacy-note"><span aria-hidden="true">●</span> Your message is sent only to this AIRUS server, not an AI provider, and is not saved.</p>
+          <div id="analysis-result" class="result-box empty-state" aria-live="polite">
+            <span class="result-icon">i</span>
+            <div><strong>Ready when you are</strong><p>Paste a message to see the indicators behind the result.</p></div>
+          </div>
+        </article>
+
+        <aside class="panel examples-panel">
+          <div class="section-heading"><div><p class="eyebrow">REPRODUCIBLE DEMO</p><h2>Try a sample</h2></div><span class="sample-icon">✳</span></div>
+          <p class="muted">Labeled examples make it easy to show both a suspicious message and a benign one.</p>
+          <button class="sample-card suspicious-sample" type="button" data-sample="scam">
+            <span class="sample-label"><span class="mini-dot danger"></span> SIMULATED SCAM</span>
+            <strong>Mobile money account alert</strong>
+            <p>“URGENT: Your Mobile Money account is blocked. Send your verification code immediately to restore access.”</p>
+            <span class="sample-action">Load sample <b>↗</b></span>
+          </button>
+          <button class="sample-card benign-sample" type="button" data-sample="benign">
+            <span class="sample-label"><span class="mini-dot safe"></span> BENIGN EXAMPLE</span>
+            <strong>Everyday message</strong>
+            <p>“See you at the library after class. I’ll bring the book.”</p>
+            <span class="sample-action">Load sample <b>↗</b></span>
+          </button>
+          <p class="disclaimer">Examples are fictional. A rule match is a clue, not proof of fraud.</p>
+        </aside>
+      </section>
+
+      <section class="lower-grid">
+        <article class="panel" id="decoy">
+          <div class="section-heading">
+            <div><p class="eyebrow">CONTROLLED DEMO</p><h2>AIRUS Decoy</h2></div><span class="tag amber-tag">SIMULATED SCAMMER</span>
+          </div>
+          <p class="muted">Practice safe replies in a local scripted conversation. This does not message a real person or use an AI model.</p>
+          <div id="conversation" class="conversation" aria-live="polite">
+            <div class="chat-bubble simulated"><span>SIMULATED SENDER</span>“Your account is blocked. Send the code now.”</div>
+            <div class="chat-bubble airus"><span>AIRUS DECOY</span>“I don't share codes in chat. Can you tell me the official way to verify this request?”</div>
+          </div>
+          <form id="decoy-form" class="inline-form">
+            <label class="sr-only" for="decoy-input">Your response to the simulated sender</label>
+            <input id="decoy-input" maxlength="1000" placeholder="Try: They asked for my OTP" required>
+            <button class="secondary-button" type="submit">Continue simulation</button>
+          </form>
+          <p id="decoy-tactic" class="tactic-note">Recognized tactic: credential pressure · local script</p>
+        </article>
+
+        <article class="panel dna-panel" id="scam-dna">
+          <div class="section-heading"><div><p class="eyebrow">PATTERN SIGNATURE</p><h2>Scam DNA</h2></div><span class="dna-mark">⌘</span></div>
+          <p class="muted">A compact match key derived from detected pattern labels. It does not contain the original message.</p>
+          <div id="dna-content" class="dna-empty">Analyze a message to generate its pattern signature.</div>
+          <div class="dna-foot"><span>MEASURED SIGNATURE SIZE</span><strong id="dna-size">—</strong></div>
+          <p class="disclaimer">Prototype only: not a validated threat feed or a guarantee of privacy.</p>
+        </article>
+      </section>
+
+      <section class="panel evidence-panel" id="evidence">
+        <div class="section-heading">
+          <div><p class="eyebrow">AFTER THE ATTACK</p><h2>Preserve the evidence</h2></div>
+          <span class="tag">GENERATED ON REQUEST</span>
+        </div>
+        <div class="evidence-row">
+          <div class="evidence-copy"><strong>Incident report</strong><p>Download a JSON report containing the message, capture time, SHA-256 digest, findings, and Scam DNA.</p></div>
+          <button id="export-button" class="secondary-button" type="button" disabled>Download evidence report <span aria-hidden="true">↓</span></button>
+        </div>
+        <p id="evidence-status" class="privacy-note">The server retains nothing. Review the original message before sharing the downloaded report.</p>
+      </section>
+    </main>
+
+    <footer><span>AIRUS <b>·</b> PROTECT BEFORE, DURING &amp; AFTER</span><span>LOCAL PROTOTYPE · NO LIVE THREAT FEED</span></footer>
+  </body>
+</html>
