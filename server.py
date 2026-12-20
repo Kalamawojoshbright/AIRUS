@@ -7,11 +7,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
+import secrets
 import time
 from urllib.parse import urlsplit
 
-from airus.engine import analyze_message, create_evidence_report
-from airus.simulation import simulated_reply
+from airus.ai import AIConfig, AIInference, AIProviderError
+from airus.engine import (
+    analyze_hybrid,
+    analyze_message,
+    build_scam_dna_v2,
+    create_evidence_report,
+    signature_similarity,
+)
+from airus.simulation import decoy_reply_ai, simulated_reply
 
 
 ROOT = Path(__file__).resolve().parent
@@ -20,10 +29,24 @@ MAX_BODY_BYTES = 24_576
 RATE_WINDOW_SECONDS = 60
 RATE_LIMIT = 60
 _requests: dict[str, deque[float]] = defaultdict(deque)
+_decoy_sessions: dict[str, dict[str, object]] = {}
+_session_id_re = re.compile(r"[A-Za-z0-9_-]{16,128}")
+_inference = None
+
+
+def get_inference() -> AIInference:
+    global _inference
+    if _inference is None:
+        try:
+            _inference = AIInference()
+        except AIProviderError:
+            _inference = AIInference(AIConfig("none", "", "", None, 0.0, 0))
+    return _inference
 
 _STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/favicon.svg": ("favicon.svg", "image/svg+xml"),
+    "/favicon.ico": ("favicon.svg", "image/svg+xml"),
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
 }
@@ -95,7 +118,17 @@ class AirusHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         path = urlsplit(self.path).path
         if path == "/api/health":
-            self._send_json(200, {"status": "ok", "analysis": "deterministic_rules"})
+            inference = get_inference()
+            self._send_json(
+                200,
+                {
+                    "status": "ok",
+                    "rule_analysis": "deterministic_rules",
+                    "ai_status": "configured" if inference.is_enabled() else "not_configured",
+                    "ai_provider": inference.config.provider if inference.is_enabled() else "none",
+                    "model": inference.config.model if inference.is_enabled() else "none",
+                },
+            )
             return
         entry = _STATIC_FILES.get(path)
         if entry is None:
@@ -113,13 +146,74 @@ class AirusHandler(BaseHTTPRequestHandler):
         try:
             payload = self._read_json()
             if path == "/api/analyze":
-                result = analyze_message(payload.get("message"))
+                result = analyze_hybrid(payload.get("message"), get_inference())
                 self._send_json(200, result)
+            elif path == "/api/decoy/start":
+                if len(_decoy_sessions) >= 100:
+                    raise ValueError("too many active demo sessions")
+                session_id = secrets.token_urlsafe(24)
+                _decoy_sessions[session_id] = {
+                    "created": time.monotonic(),
+                    "history": [],
+                    "personality": "cautious_verification",
+                }
+                self._send_json(
+                    200,
+                    {
+                        "session_id": session_id,
+                        "personality": "cautious_verification",
+                        "external_contact": "none",
+                        "message": "Session started locally. This is a simulated demo.",
+                    },
+                )
             elif path == "/api/decoy/reply":
-                self._send_json(200, simulated_reply(payload.get("message")))
+                session_id = payload.get("session_id")
+                if not isinstance(session_id, str) or not _session_id_re.fullmatch(session_id):
+                    raise ValueError("valid session_id is required")
+                session = _decoy_sessions.get(session_id)
+                if session is None:
+                    raise ValueError("decoy session not found")
+                if time.monotonic() - float(session["created"]) > 1_800:
+                    del _decoy_sessions[session_id]
+                    raise ValueError("decoy session expired")
+                message = payload.get("message")
+                history = session["history"]
+                result = decoy_reply_ai(message, history, get_inference())
+                history.append({"role": "user", "content": str(message)})
+                history.append({"role": "assistant", "content": str(result["reply"])})
+                session["history"] = history[-10:]
+                result["session_id"] = session_id
+                if result.get("end_session"):
+                    del _decoy_sessions[session_id]
+                self._send_json(200, result)
+            elif path == "/api/decoy/end":
+                session_id = payload.get("session_id")
+                if isinstance(session_id, str):
+                    _decoy_sessions.pop(session_id, None)
+                self._send_json(200, {"ended": True, "external_contact": "none"})
+            elif path == "/api/scam-dna/compare":
+                left_features = payload.get("left_features")
+                right_features = payload.get("right_features")
+                if not isinstance(left_features, list) or not isinstance(right_features, list):
+                    raise ValueError("left_features and right_features must be arrays")
+                if len(left_features) > 50 or len(right_features) > 50:
+                    raise ValueError("feature arrays exceed request limit")
+                if any(not isinstance(item, str) or len(item) > 80 for item in left_features + right_features):
+                    raise ValueError("feature names must be strings of at most 80 characters")
+                left = build_scam_dna_v2(left_features)
+                right = build_scam_dna_v2(right_features)
+                self._send_json(
+                    200,
+                    {
+                        "similarity": signature_similarity(left, right),
+                        "left": left,
+                        "right": right,
+                        "contains_message_content": False,
+                    },
+                )
             elif path == "/api/evidence":
                 message = payload.get("message")
-                analysis = analyze_message(message)
+                analysis = analyze_hybrid(message, get_inference())
                 self._send_json(200, create_evidence_report(message, analysis))
             else:
                 self._send_json(404, {"error": "not found"})

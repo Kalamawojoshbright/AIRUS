@@ -10,6 +10,7 @@ const exportButton = document.querySelector("#export-button");
 const evidenceStatus = document.querySelector("#evidence-status");
 const charCount = document.querySelector("#char-count");
 let latestAnalysis = null;
+let decoySessionId = null;
 
 function showError(container, message) {
   container.className = "result-box review";
@@ -27,13 +28,16 @@ function showError(container, message) {
 }
 
 function renderAnalysis(result) {
+  const ruleResult = result.rule_analysis || result;
+  const aiResult = result.ai_analysis;
   const labels = {
     suspicious: ["Multiple warning signs", "Treat this message cautiously and verify through an official channel."],
     needs_review: ["One warning sign found", "A single indicator is not proof. Verify the request independently."],
     no_rule_match: ["No rule match", "This prototype found no listed warning signs. That does not prove the message is safe."]
   };
-  const [titleText, summaryText] = labels[result.classification] || labels.no_rule_match;
-  resultBox.className = `result-box ${result.classification === "suspicious" ? "suspicious" : result.classification === "needs_review" ? "review" : ""}`;
+  const combined = result.combined_assessment?.classification || result.classification;
+  const [titleText, summaryText] = labels[combined] || labels.no_rule_match;
+  resultBox.className = `result-box ${combined === "suspicious" ? "suspicious" : combined === "needs_review" || combined === "rule_ai_disagreement" ? "review" : ""}`;
   resultBox.replaceChildren();
   const icon = document.createElement("span");
   icon.className = "result-icon";
@@ -45,23 +49,46 @@ function renderAnalysis(result) {
   summary.textContent = summaryText;
   content.append(title, summary);
 
-  if (result.findings.length) {
+  if (ruleResult.findings.length) {
     const list = document.createElement("ul");
     list.className = "findings";
-    for (const finding of result.findings) {
+    for (const finding of ruleResult.findings) {
       const item = document.createElement("li");
-      item.textContent = finding.explanation;
+      item.textContent = `Rule: ${finding.explanation}`;
       list.append(item);
     }
     content.append(list);
   }
+  if (aiResult && aiResult.status === "available") {
+    const aiList = document.createElement("ul");
+    aiList.className = "findings";
+    if (aiResult.findings.length) {
+      aiResult.findings.forEach((finding) => {
+        const item = document.createElement("li");
+        item.textContent = `AI: ${finding.explanation}`;
+        aiList.append(item);
+      });
+    } else {
+      const item = document.createElement("li");
+      item.textContent = `AI: ${aiResult.classification} · ${aiResult.caveat || "No external verification"}`;
+      aiList.append(item);
+    }
+    content.append(aiList);
+  } else if (aiResult) {
+    const aiStatus = document.createElement("p");
+    aiStatus.className = "result-meta";
+    aiStatus.textContent = aiResult.status === "error"
+      ? "AI: unavailable · rules remain active"
+      : "AI: not configured · rules remain active";
+    content.append(aiStatus);
+  }
   const meta = document.createElement("p");
   meta.className = "result-meta";
-  meta.textContent = "DETERMINISTIC RULES · NOT AI · NOT VERIFIED INTELLIGENCE";
+  meta.textContent = "RULE FINDINGS · INDEPENDENT AI FINDINGS · NO AUTOMATIC EXTERNAL VERIFICATION";
   content.append(meta);
   resultBox.append(icon, content);
 
-  const dna = result.scam_dna;
+  const dna = ruleResult.scam_dna;
   document.querySelector("#dna-content").className = "dna-empty";
   document.querySelector("#dna-content").textContent = dna.features.length
     ? `SHA-256 · ${dna.sha256}`
@@ -81,6 +108,15 @@ async function postJson(path, data) {
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error || `Request failed (${response.status})`);
   return payload;
+}
+
+async function startDecoySession() {
+  try {
+    const result = await postJson("/api/decoy/start", {});
+    decoySessionId = result.session_id;
+  } catch (_error) {
+    decoySessionId = null;
+  }
 }
 
 analyzeButton.addEventListener("click", async () => {
@@ -115,7 +151,12 @@ document.querySelector("#decoy-form").addEventListener("submit", async (event) =
   const button = event.currentTarget.querySelector("button");
   button.disabled = true;
   try {
-    const result = await postJson("/api/decoy/reply", { message: input.value });
+    if (!decoySessionId) await startDecoySession();
+    if (!decoySessionId) throw new Error("Could not start a local decoy session");
+    const result = await postJson("/api/decoy/reply", {
+      session_id: decoySessionId,
+      message: input.value,
+    });
     const userBubble = document.createElement("div");
     userBubble.className = "chat-bubble simulated";
     const userLabel = document.createElement("span");
@@ -128,7 +169,13 @@ document.querySelector("#decoy-form").addEventListener("submit", async (event) =
     replyBubble.append(replyLabel, document.createTextNode(result.reply));
     document.querySelector("#conversation").append(userBubble, replyBubble);
     document.querySelector("#conversation").scrollTop = document.querySelector("#conversation").scrollHeight;
-    document.querySelector("#decoy-tactic").textContent = `Recognized tactic: ${result.tactic.replaceAll("_", " ")} · local script`;
+    const modeLabel = result.mode === "real_ai"
+      ? `${result.provider} · ${result.model}`
+      : result.mode === "safety_guard"
+        ? "local safety guard"
+        : "scripted fallback · AI unavailable";
+    document.querySelector("#decoy-tactic").textContent = `Recognized tactic: ${result.tactic.replaceAll("_", " ")} · ${modeLabel}`;
+    if (result.end_session) decoySessionId = null;
     input.value = "";
   } catch (error) {
     document.querySelector("#decoy-tactic").textContent = error.message;
@@ -165,3 +212,17 @@ document.querySelectorAll(".pillar").forEach((pillar) => {
     pillar.classList.add("active");
   });
 });
+
+fetch("/api/health")
+  .then((response) => response.json())
+  .then((health) => {
+    const mode = document.querySelector("#analysis-mode");
+    if (mode) {
+      mode.textContent = health.ai_status === "configured"
+        ? `RULES + AI · ${health.ai_provider}`.toUpperCase().slice(0, 32)
+        : "RULES + AI READY · NOT CONFIGURED";
+    }
+  })
+  .catch(() => {});
+
+startDecoySession();

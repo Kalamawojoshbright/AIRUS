@@ -40,11 +40,17 @@ documented before its scope expands.
 
 ## Current milestone status
 
-Milestone 1 is in progress. The prototype currently supports local rule-based
-message analysis, a scripted simulated conversation, a pattern-only SHA-256
-fingerprint, and an in-browser downloadable report. The initial rules are
-transparent heuristics, not a trained classifier. No benchmark performance
-claim is made.
+Milestone 1 functionality remains available. Milestone 2 adds a provider
+adapter for Hugging Face/OpenAI-compatible chat-completions APIs, independent
+hybrid analysis, contextual Decoy sessions, and versioned Scam DNA comparison.
+AI provider configuration is optional. With no credentials or provider,
+AIRUS explicitly reports that AI is unavailable and rules remain active.
+
+The Decoy is local and never sends messages externally. A provider-connected
+Decoy is real AI inference but remains in a controlled demonstration. If a
+provider fails or returns invalid JSON, the response is marked as an explicit
+scripted fallback rather than mislabeled as AI. Sensitive-request messages may
+trigger a local safety guard that refuses to handle PIN/OTP/password details.
 
 ## Demo walkthrough
 

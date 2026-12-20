@@ -39,7 +39,8 @@ class HttpApiTests(unittest.TestCase):
     def test_health_and_analysis_endpoints(self):
         status, health = self.request("/api/health")
         self.assertEqual(status, 200)
-        self.assertEqual(health["analysis"], "deterministic_rules")
+        self.assertEqual(health["rule_analysis"], "deterministic_rules")
+        self.assertIn(health["ai_status"], {"configured", "not_configured"})
 
         status, result = self.request(
             "/api/analyze",
@@ -47,6 +48,40 @@ class HttpApiTests(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         self.assertEqual(result["classification"], "suspicious")
+
+    def test_hybrid_analysis_keeps_rule_and_ai_sections(self):
+        status, result = self.request(
+            "/api/analyze",
+            {"message": "Mobile Money account blocked; send your OTP urgently"},
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("rule_analysis", result)
+        self.assertIn("ai_analysis", result)
+        self.assertIn("combined_assessment", result)
+
+    def test_decoy_session_context_and_explicit_mode(self):
+        status, started = self.request("/api/decoy/start", {})
+        self.assertEqual(status, 200)
+        session_id = started["session_id"]
+        status, reply = self.request(
+            "/api/decoy/reply",
+            {"session_id": session_id, "message": "They asked for my OTP"},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(reply["external_contact"], "none")
+        self.assertIn(reply["mode"], {"real_ai", "scripted_fallback", "safety_guard"})
+
+    def test_scam_dna_v2_comparison_is_available(self):
+        status, result = self.request(
+            "/api/scam-dna/compare",
+            {
+                "left_features": ["urgent_action", "credential_request"],
+                "right_features": ["credential_request", "urgent_action"],
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["similarity"], 1.0)
+        self.assertFalse(result["contains_message_content"])
 
     def test_bad_input_and_unknown_routes_have_error_statuses(self):
         status, _ = self.request("/api/analyze", {"message": ""})
