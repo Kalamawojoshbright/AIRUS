@@ -5,12 +5,15 @@ import unittest
 import urllib.error
 import urllib.request
 
+from airus.ai import AIConfig, AIInference
+import server
 from server import AirusHandler
 
 
 class HttpApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        server._inference = AIInference(AIConfig("none", "", "", None, 0.0, 0))
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), AirusHandler)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()

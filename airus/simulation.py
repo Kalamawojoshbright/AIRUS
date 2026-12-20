@@ -15,6 +15,17 @@ SENSITIVE_REQUEST_RE = re.compile(
     r"\b(?:pin|otp|password|verification code|one[- ]time password|bank account|card number|cvv)\b",
     re.I,
 )
+UNSAFE_REPLY_RE = re.compile(
+    r"\b(?:send|share|tell|give|provide|disclose|enter|type|confirm|reply with|what is|"
+    r"what's|may i have|could you provide|can you give|could you share)\b.{0,80}\b"
+    r"(?:pin|otp|password|verification code|one[- ]time password|cvv|card number|"
+    r"(?:login|access|verification|six[- ]digit)\s+code|code)\b",
+    re.I,
+)
+SAFE_REPLY = (
+    "I won't share private codes or financial details. Please explain the request "
+    "and provide an official way to verify it independently."
+)
 
 
 def _valid_history(history: object) -> list[dict[str, str]]:
@@ -41,8 +52,7 @@ def decoy_reply_ai(
     text = message.strip()
     if SENSITIVE_REQUEST_RE.search(text):
         return {
-            "reply": "I won't share a PIN, password, OTP, or banking details. "
-                     "Please explain this as a legitimate request through an official channel.",
+            "reply": SAFE_REPLY,
             "tactic": "credential_pressure",
             "provider": "local_safety_guard",
             "mode": "safety_guard",
@@ -73,6 +83,15 @@ def decoy_reply_ai(
             raise ValueError("invalid AI tactic")
         if not isinstance(end_session, bool):
             raise ValueError("invalid AI end_session value")
+        if UNSAFE_REPLY_RE.search(reply):
+            return {
+                "reply": SAFE_REPLY,
+                "tactic": "unsafe_ai_response_blocked",
+                "provider": "local_safety_guard",
+                "mode": "safety_guard",
+                "external_contact": "none",
+                "end_session": False,
+            }
         return {
             "reply": reply.strip(),
             "tactic": tactic.strip().lower().replace(" ", "_"),
@@ -83,15 +102,16 @@ def decoy_reply_ai(
             "end_session": end_session,
         }
     except (AIProviderError, ValueError, TypeError) as exc:
-        if isinstance(exc, AIProviderError):
-            fallback = simulated_reply(text)
-            fallback.update({
-                "provider": "none",
-                "mode": "scripted_fallback",
-                "unavailable_reason": "AI provider unavailable",
-            })
-            return fallback
-        raise
+        fallback = simulated_reply(text)
+        fallback.update({
+            "provider": "none",
+            "mode": "scripted_fallback",
+            "unavailable_reason": (
+                "AI provider unavailable" if isinstance(exc, AIProviderError)
+                else "AI response failed validation"
+            ),
+        })
+        return fallback
 
 
 def simulated_reply(message: object) -> dict[str, str]:

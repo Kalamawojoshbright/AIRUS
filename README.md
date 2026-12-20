@@ -60,21 +60,60 @@ export AIRUS_AI_MAX_TOKENS=300
 python server.py
 ```
 
-`huggingface` and `openai_compatible` use an OpenAI-compatible chat-completions
-JSON API. Set `AIRUS_AI_PROVIDER=openai_compatible`,
-`AIRUS_AI_API_URL`, `AIRUS_AI_MODEL`, and `AIRUS_AI_API_KEY` for another
-provider. `AIRUS_AI_PROVIDER=none` explicitly disables AI. Missing credentials
-and provider failures produce a nonfatal, labeled unavailable/fallback state.
+`huggingface` uses the Hugging Face Inference Router chat-completions API and
+reads `HF_TOKEN` (or `HUGGINGFACE_API_TOKEN`). For OpenAI, set
+`AIRUS_AI_PROVIDER=openai`, `AIRUS_AI_MODEL`, and `OPENAI_API_KEY`; the default
+URL is `https://api.openai.com/v1/chat/completions`. For another
+OpenAI-compatible endpoint, set `AIRUS_AI_PROVIDER=openai_compatible`,
+`AIRUS_AI_API_URL`, `AIRUS_AI_MODEL`, and `AIRUS_AI_API_KEY`. For all providers,
+`AIRUS_AI_TIMEOUT_SECONDS` accepts 1–60 seconds and `AIRUS_AI_MAX_TOKENS`
+accepts 64–1000. `AIRUS_AI_PROVIDER=none` explicitly disables AI. Missing
+credentials and provider failures produce a nonfatal, labeled unavailable or
+scripted-fallback state.
 
-The provider receives only bounded task instructions and recent Decoy text.
-Submitted message text is wrapped as untrusted content and AI output must be
-valid JSON matching the documented response shape. Credentials are read only
-from environment variables and are never included in API responses or evidence
+Run the safe provider diagnostic with:
+
+```sh
+python -m airus.diagnose
+```
+
+It reports configured state, connection status, model, response validation,
+and latency. It does not print credentials, request/response bodies, or
+provider error payloads. A successful diagnostic checks one small JSON
+response; it does not demonstrate scam analysis by itself.
+
+To run the live integration test when credentials are configured:
+
+```sh
+python -m unittest discover -s tests -p test_live_ai.py -v
+```
+
+Or run it with the full suite:
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+Without valid provider settings the live integration test is **skipped** with
+an explicit reason. On success, it writes a safe, synthetic-only report to
+`/tmp/airus-live-ai-report.json` (override with `AIRUS_LIVE_TEST_REPORT`).
+The report contains model/provider, assessment summaries, rule and combined
+results, a digest, and the synthetic Decoy reply—never credentials or private
+user data.
+
+When AI is configured, submitted analysis messages and the recent Decoy
+conversation are sent to the configured provider for inference. Do not submit
+private messages unless provider data handling is acceptable to you. Text is
+length-limited and wrapped as untrusted content. AI output must be valid JSON
+and is validated; Decoy responses requesting PINs, passwords, or OTPs are
+blocked by a deterministic safety guard. Credentials are read only from
+environment variables and are never included in API responses or evidence
 exports.
 
 ## Safety and privacy
 
-Submitted messages are processed in memory and are not written to disk or sent
-to an AI provider. The demo has no authentication and is intended for local
-evaluation only; do not expose it to the public internet. Incident exports
-contain the original message, so review them before sharing.
+Submitted messages are processed in memory and are not written to disk by the
+server. If AI is configured, message content is transmitted to that provider.
+The demo has no authentication and is intended for local evaluation only; do
+not expose it to the public internet. Incident exports contain the original
+message, so review them before sharing.

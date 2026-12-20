@@ -78,7 +78,7 @@ function renderAnalysis(result) {
     const aiStatus = document.createElement("p");
     aiStatus.className = "result-meta";
     aiStatus.textContent = aiResult.status === "error"
-      ? "AI: unavailable · rules remain active"
+      ? `AI: unavailable (${aiResult.reason || "provider error"}) · rules remain active`
       : "AI: not configured · rules remain active";
     content.append(aiStatus);
   }

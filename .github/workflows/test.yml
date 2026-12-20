@@ -3,6 +3,7 @@ name: Tests
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,3 +17,18 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m unittest discover -s tests -v
+        env:
+          AIRUS_AI_PROVIDER: ${{ vars.AIRUS_AI_PROVIDER || 'huggingface' }}
+          AIRUS_AI_MODEL: ${{ vars.AIRUS_AI_MODEL || 'HuggingFaceH4/zephyr-7b-beta' }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HUGGINGFACE_API_TOKEN: ${{ secrets.HUGGINGFACE_API_TOKEN }}
+          AIRUS_AI_API_KEY: ${{ secrets.AIRUS_AI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          AIRUS_AI_API_URL: ${{ vars.AIRUS_AI_API_URL }}
+      - name: Upload safe live AI report when integration ran
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: airus-live-ai-report
+          path: /tmp/airus-live-ai-report.json
+          if-no-files-found: ignore

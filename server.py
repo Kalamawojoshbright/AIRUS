@@ -39,7 +39,7 @@ def get_inference() -> AIInference:
     if _inference is None:
         try:
             _inference = AIInference()
-        except AIProviderError:
+        except (AIProviderError, ValueError):
             _inference = AIInference(AIConfig("none", "", "", None, 0.0, 0))
     return _inference
 
