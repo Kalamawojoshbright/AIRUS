@@ -4,8 +4,11 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from unittest.mock import patch
+import os
 
 from airus.ai import AIConfig, AIInference
+from airus.immunity import ImmunityStore, seed_synthetic_fixtures
 import server
 from server import AirusHandler
 
@@ -14,6 +17,8 @@ class HttpApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         server._inference = AIInference(AIConfig("none", "", "", None, 0.0, 0))
+        server._immunity_store = ImmunityStore()
+        seed_synthetic_fixtures(server._immunity_store)
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), AirusHandler)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
@@ -24,6 +29,8 @@ class HttpApiTests(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
         cls.thread.join(timeout=2)
+        server._immunity_store.close()
+        server._immunity_store = None
 
     def request(self, path, payload=None):
         data = None if payload is None else json.dumps(payload).encode("utf-8")
@@ -85,6 +92,51 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["similarity"], 1.0)
         self.assertFalse(result["contains_message_content"])
+
+    def test_immunity_analyze_reports_match_and_private_free_overview(self):
+        status, result = self.request(
+            "/api/immunity/analyze",
+            {
+                "message": "SIMULATED SCAMMER: URGENT Mobile Money account blocked. "
+                           "Pay the reactivation fee and send the verification code."
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["comparison"]["result"], "exact_match")
+        status, overview = self.request("/api/immunity/overview")
+        self.assertEqual(status, 200)
+        self.assertEqual(overview["stats"]["total_signatures"], 3)
+        self.assertEqual(overview["network_claim"], "simulated_local_nodes_only")
+
+    def test_three_node_simulation_route(self):
+        status, result = self.request(
+            "/api/immunity/simulate",
+            {
+                "message": "SIMULATED SCAMMER: URGENT mobile money account blocked. "
+                           "Pay the reactivation fee and send the verification code."
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["nodes_received"], 3)
+        self.assertEqual(result["nodes"][1]["result"]["result"], "similar_pattern")
+
+    def test_signed_import_export_api_deduplicates_without_returning_key(self):
+        signature = server._immunity_store.list_signatures()[0]
+        with patch.dict(os.environ, {"AIRUS_IMMUNITY_SIGNING_KEY": "test-key-not-for-production-1234567890"}):
+            status, exported = self.request(
+                "/api/immunity/export",
+                {"signature_id": signature["signature_id"]},
+            )
+            self.assertEqual(status, 200)
+            self.assertNotIn("signing", json.dumps(exported).lower())
+            status, imported = self.request(
+                "/api/immunity/import",
+                {"payload_base64": exported["payload_base64"]},
+            )
+        self.assertEqual(status, 200)
+        self.assertTrue(imported["duplicate"])
+        self.assertNotIn("test-key", json.dumps(imported))
+
 
     def test_bad_input_and_unknown_routes_have_error_statuses(self):
         status, _ = self.request("/api/analyze", {"message": ""})

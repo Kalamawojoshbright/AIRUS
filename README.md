@@ -26,6 +26,9 @@ address and port.
   unavailable or the request triggers a local safety guard.
 - **Scam DNA:** produces a compact fingerprint from detected pattern labels,
   not from the submitted message itself.
+- **Immunity Network:** stores local structural signatures in SQLite, compares
+  related patterns, and demonstrates safe signature exchange across three
+  simulated nodes. It is not a real network or live threat feed.
 - **Prosecute:** creates a downloadable JSON incident report with the original
   submitted text, UTC timestamp, SHA-256 digest, indicators, and Scam DNA.
 - **Phone Bodyguard foundation:** checks pasted URLs as text only; it does not
@@ -37,8 +40,9 @@ threat-intelligence feed, device permissions, real APK scanning, institutional
 reporting, or offline public-key verification. The local demo uses simulated
 data and must not be presented as a measured field detection rate.
 
-See [the implementation plan](docs/implementation-plan.md) for milestones,
-acceptance criteria, benchmark methodology, and known limitations.
+See [the Immunity Network design](docs/immunity-network.md) and
+[implementation plan](docs/implementation-plan.md) for schema, lifecycle,
+benchmark methodology, milestones, and limitations.
 
 ## Tests
 

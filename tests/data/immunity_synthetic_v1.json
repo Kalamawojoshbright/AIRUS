@@ -1,0 +1,76 @@
+{
+  "dataset_id": "airus-immunity-synthetic-v1",
+  "description": "Fictional, hand-authored message examples for deterministic feature-overlap regression tests. Not representative field data.",
+  "examples": [
+    {
+      "id": "mobile_money_original",
+      "family": "mobile_money_code",
+      "label": "scam",
+      "message": "SIMULATED SCAMMER: URGENT. Mobile Money account blocked. Pay the reactivation fee and send the verification code immediately."
+    },
+    {
+      "id": "mobile_money_reworded",
+      "family": "mobile_money_code",
+      "label": "scam",
+      "message": "SIMULATED SCAMMER: Mobile money support says your wallet will be locked. Provide the security code and pay a service fee to restore it now."
+    },
+    {
+      "id": "mobile_money_same_features",
+      "family": "mobile_money_code",
+      "label": "scam",
+      "message": "SIMULATED SCAMMER: Your Mobile Money wallet is suspended now. Provide OTP, pay the service fee immediately."
+    },
+    {
+      "id": "mobile_money_link",
+      "family": "mobile_money_code",
+      "label": "scam",
+      "message": "SIMULATED SCAMMER: Your Airtel Money account is suspended. Verify your OTP at http://example.test/restore immediately."
+    },
+    {
+      "id": "prize_original",
+      "family": "prize_fee",
+      "label": "scam",
+      "message": "SIMULATED SCAMMER: You won a prize. Claim your reward immediately by paying the processing fee."
+    },
+    {
+      "id": "prize_reworded",
+      "family": "prize_fee",
+      "label": "scam",
+      "message": "SIMULATED SCAMMER: Winner notification. Pay a claim fee to collect your free gift right now."
+    },
+    {
+      "id": "job_fee",
+      "family": "job_fee",
+      "label": "scam",
+      "message": "SIMULATED SCAMMER: Urgent job offer. Pay a registration fee to secure the position."
+    },
+    {
+      "id": "coercive_threat",
+      "family": "coercion",
+      "label": "scam",
+      "message": "SIMULATED SCAMMER: Final warning. Police will take legal action unless you respond."
+    },
+    {
+      "id": "benign_library",
+      "family": "benign",
+      "label": "benign",
+      "message": "See you at the library after class. I will bring the book."
+    },
+    {
+      "id": "benign_schedule",
+      "family": "benign",
+      "label": "benign",
+      "message": "The school meeting is at 3 pm on Thursday. Please bring the agenda."
+    }
+  ],
+  "pairs": [
+    ["mobile_money_original", "mobile_money_reworded", "related"],
+    ["mobile_money_original", "mobile_money_same_features", "related"],
+    ["mobile_money_original", "mobile_money_link", "related"],
+    ["prize_original", "prize_reworded", "related"],
+    ["mobile_money_original", "job_fee", "unrelated"],
+    ["mobile_money_original", "coercive_threat", "unrelated"],
+    ["mobile_money_original", "benign_library", "unrelated"],
+    ["prize_original", "benign_schedule", "unrelated"]
+  ]
+}

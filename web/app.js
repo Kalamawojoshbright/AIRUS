@@ -160,12 +160,16 @@ document.querySelector("#decoy-form").addEventListener("submit", async (event) =
     const userBubble = document.createElement("div");
     userBubble.className = "chat-bubble simulated";
     const userLabel = document.createElement("span");
-    userLabel.textContent = "YOUR TEST MESSAGE";
+    userLabel.textContent = "TESTER INPUT · LOCAL SIMULATION";
     userBubble.append(userLabel, document.createTextNode(input.value));
     const replyBubble = document.createElement("div");
     replyBubble.className = "chat-bubble airus";
     const replyLabel = document.createElement("span");
-    replyLabel.textContent = "AIRUS DECOY · SCRIPTED";
+    replyLabel.textContent = result.mode === "real_ai"
+      ? `AIRUS DECOY · AI · ${result.model}`
+      : result.mode === "safety_guard"
+        ? "AIRUS DECOY · LOCAL SAFETY GUARD"
+        : "AIRUS DECOY · SCRIPTED FALLBACK";
     replyBubble.append(replyLabel, document.createTextNode(result.reply));
     document.querySelector("#conversation").append(userBubble, replyBubble);
     document.querySelector("#conversation").scrollTop = document.querySelector("#conversation").scrollHeight;
@@ -226,3 +230,121 @@ fetch("/api/health")
   .catch(() => {});
 
 startDecoySession();
+
+const immunityForm = document.querySelector("#immunity-form");
+const immunityInput = document.querySelector("#immunity-input");
+const immunityResult = document.querySelector("#immunity-result");
+
+function addImmunityLine(container, label, value) {
+  const paragraph = document.createElement("p");
+  const strong = document.createElement("strong");
+  strong.textContent = `${label}: `;
+  paragraph.append(strong, document.createTextNode(String(value)));
+  container.append(paragraph);
+}
+
+function featureNames(features) {
+  const labels = {
+    urgency_pressure: "Urgency / pressure",
+    financial_impersonation: "Financial impersonation",
+    payment_manipulation: "Payment manipulation",
+    credential_seeking: "Credential seeking",
+    suspicious_http_link: "Non-HTTPS link",
+    shortened_link: "Shortened link",
+    account_threat: "Account threat",
+    reward_bait: "Reward persuasion",
+    threat_coercion: "Threat / coercion",
+    userinfo_link: "URL embeds user information"
+  };
+  return features.length ? features.map((feature) => labels[feature] || feature).join(", ") : "None";
+}
+
+async function refreshImmunityOverview() {
+  try {
+    const response = await fetch("/api/immunity/overview");
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not load local intelligence");
+    const stats = data.stats;
+    document.querySelector("#stat-signatures").textContent = stats.total_signatures;
+    document.querySelector("#stat-verified").textContent = stats.verified_signatures;
+    document.querySelector("#stat-reports").textContent = stats.unverified_reports;
+    document.querySelector("#stat-revoked").textContent = stats.revoked_signatures;
+    document.querySelector("#stat-new").textContent = stats.new_patterns_detected;
+    document.querySelector("#stat-related").textContent = stats.related_patterns_detected;
+    document.querySelector("#stat-sync").textContent = stats.last_sync_status.replaceAll("_", " ").toUpperCase();
+  } catch (error) {
+    immunityResult.textContent = `Local immunity database unavailable: ${error.message}`;
+  }
+}
+
+immunityForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = document.querySelector("#immunity-analyze");
+  button.disabled = true;
+  immunityResult.textContent = "Extracting structural features and comparing local signatures…";
+  try {
+    const result = await postJson("/api/immunity/analyze", { message: immunityInput.value });
+    immunityResult.replaceChildren();
+    const title = document.createElement("strong");
+    title.textContent = `Result · ${result.comparison.result.replaceAll("_", " ")}`;
+    immunityResult.append(title);
+    addImmunityLine(immunityResult, "Initial rule assessment", result.classification);
+    addImmunityLine(immunityResult, "Pattern category", result.pattern.category.replaceAll("_", " "));
+    addImmunityLine(immunityResult, "Scam DNA v3", `${result.scam_dna.signature_id} · ${result.scam_dna.serialized_bytes} bytes`);
+    addImmunityLine(immunityResult, "Similarity", `${(result.comparison.similarity * 100).toFixed(1)}%`);
+    addImmunityLine(immunityResult, "Matching indicators", featureNames(result.comparison.matching_features));
+    addImmunityLine(immunityResult, "Incoming-only indicators", featureNames(result.comparison.incoming_only_features));
+    addImmunityLine(immunityResult, "Known-only indicators", featureNames(result.comparison.signature_only_features));
+    addImmunityLine(immunityResult, "Evidence", featureNames(result.pattern.features));
+    addImmunityLine(immunityResult, "Evolution note", result.threat_evolution.authorship_claim);
+    const disclaimer = document.createElement("p");
+    disclaimer.className = "disclaimer";
+    disclaimer.textContent = "Local synthetic fixtures only. Similarity is not proof of shared authorship or verified real-world intelligence.";
+    immunityResult.append(disclaimer);
+    await refreshImmunityOverview();
+  } catch (error) {
+    immunityResult.textContent = `Comparison failed: ${error.message}`;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.querySelector("#network-simulate").addEventListener("click", async () => {
+  const button = document.querySelector("#network-simulate");
+  button.disabled = true;
+  immunityResult.textContent = "Running isolated three-node signature exchange…";
+  try {
+    const result = await postJson("/api/immunity/simulate", { message: immunityInput.value });
+    immunityResult.replaceChildren();
+    const title = document.createElement("strong");
+    title.textContent = `SIMULATED NETWORK · ${result.nodes_received}/${result.nodes_total} nodes received signature`;
+    immunityResult.append(title);
+    addImmunityLine(immunityResult, "Exported signature", `${result.shared_signature.signature_id} · ${result.export_bytes} bytes`);
+    for (const node of result.nodes) {
+      addImmunityLine(
+        immunityResult,
+        node.node,
+        `${node.role.replaceAll("_", " ")} · ${node.received ? "received" : "origin"} · ${node.result.result.replaceAll("_", " ")} (${(node.result.similarity * 100).toFixed(1)}%)`
+      );
+    }
+    addImmunityLine(immunityResult, "Structural features shared", featureNames(result.original_features));
+    addImmunityLine(immunityResult, "Raw message shared", "No — feature labels only");
+    const disclaimer = document.createElement("p");
+    disclaimer.className = "disclaimer";
+    disclaimer.textContent = "All nodes and signatures exist only in this local simulation; no external network or real users are involved.";
+    immunityResult.append(disclaimer);
+    await refreshImmunityOverview();
+  } catch (error) {
+    immunityResult.textContent = `Network simulation failed: ${error.message}`;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+refreshImmunityOverview();
+
+document.querySelectorAll("[data-sample]").forEach((button) => {
+  button.addEventListener("click", () => {
+    immunityInput.value = samples[button.dataset.sample];
+  });
+});

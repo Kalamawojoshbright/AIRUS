@@ -52,6 +52,13 @@ provider fails or returns invalid JSON, the response is marked as an explicit
 scripted fallback rather than mislabeled as AI. Sensitive-request messages may
 trigger a local safety guard that refuses to handle PIN/OTP/password details.
 
+Milestone 3 adds deterministic structural feature extraction, versioned v3
+signatures, local SQLite storage, HMAC-validated JSON import/export, lifecycle
+controls, explainable similarity, and a three-node in-memory simulation. The
+network is simulated only; no external sharing or live feed is implemented.
+See `docs/immunity-network.md` for the schema, trust model, measurable fixture
+results, and limitations.
+
 ## Demo walkthrough
 
 1. Select the labeled simulated mobile-money message and run Unmask.

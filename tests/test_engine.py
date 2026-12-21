@@ -52,11 +52,11 @@ class AnalyzeMessageTests(unittest.TestCase):
 
 class ScamDnaTests(unittest.TestCase):
     def test_signature_is_stable_and_excludes_message_content(self):
-        first = build_scam_dna(["urgent_action", "credential_request"])
-        second = build_scam_dna(["credential_request", "urgent_action"])
+        first = build_scam_dna(["urgent_action", "credential_request", "impersonation_claim"])
+        second = build_scam_dna(["credential_request", "impersonation_claim", "urgent_action"])
         self.assertEqual(first["sha256"], second["sha256"])
         self.assertFalse(first["contains_message_content"])
-        self.assertLessEqual(first["serialized_bytes"], 1_024)
+        self.assertEqual(first["serialized_bytes"], 161)
 
 
 class EvidenceAndSimulationTests(unittest.TestCase):

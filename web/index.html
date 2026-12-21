@@ -37,6 +37,7 @@
         <a class="pillar" href="#decoy"><span>02</span> TRAP <i>SIMULATION</i></a>
         <a class="pillar" href="#scam-dna"><span>03</span> PREDICT <i>FOUNDATION</i></a>
         <a class="pillar" href="#evidence"><span>04</span> PROSECUTE</a>
+        <a class="pillar" href="#immunity"><span>05</span> IMMUNITY <i>SIMULATION</i></a>
       </nav>
 
       <section class="workspace-grid">
@@ -51,7 +52,7 @@
             <span id="char-count">0 / 5000</span>
             <button id="analyze-button" class="primary-button" type="button">Analyze message <span aria-hidden="true">→</span></button>
           </div>
-          <p class="privacy-note"><span aria-hidden="true">●</span> Your message is sent only to this AIRUS server, not an AI provider, and is not saved.</p>
+          <p class="privacy-note"><span aria-hidden="true">●</span> The server does not retain messages. If AI is configured, submitted text may be sent to that provider.</p>
           <div id="analysis-result" class="result-box empty-state" aria-live="polite">
             <span class="result-icon">i</span>
             <div><strong>Ready when you are</strong><p>Paste a message to see the indicators behind the result.</p></div>
@@ -82,10 +83,10 @@
           <div class="section-heading">
             <div><p class="eyebrow">CONTROLLED DEMO</p><h2>AIRUS Decoy</h2></div><span class="tag amber-tag">SIMULATED SCAMMER</span>
           </div>
-          <p class="muted">Practice safe replies in a local scripted conversation. This does not message a real person or use an AI model.</p>
+          <p class="muted">Practice safe replies with a synthetic persona. This controlled demo never contacts a real person; replies identify AI or scripted mode.</p>
           <div id="conversation" class="conversation" aria-live="polite">
-            <div class="chat-bubble simulated"><span>SIMULATED SENDER</span>“Your account is blocked. Send the code now.”</div>
-            <div class="chat-bubble airus"><span>AIRUS DECOY</span>“I don't share codes in chat. Can you tell me the official way to verify this request?”</div>
+            <div class="chat-bubble simulated"><span>SIMULATED SCAMMER · FICTIONAL</span>“Your account is blocked. Send the code now.”</div>
+            <div class="chat-bubble airus"><span>AIRUS DECOY · SCRIPTED SAMPLE</span>“I don't share codes in chat. Can you tell me the official way to verify this request?”</div>
           </div>
           <form id="decoy-form" class="inline-form">
             <label class="sr-only" for="decoy-input">Your response to the simulated sender</label>
@@ -102,6 +103,33 @@
           <div class="dna-foot"><span>MEASURED SIGNATURE SIZE</span><strong id="dna-size">—</strong></div>
           <p class="disclaimer">Prototype only: not a validated threat feed or a guarantee of privacy.</p>
         </article>
+      </section>
+
+      <section class="panel immunity-panel" id="immunity">
+        <div class="section-heading">
+          <div><p class="eyebrow">LOCAL THREAT INTELLIGENCE</p><h2>Immunity Network</h2></div>
+          <span class="tag amber-tag">SIMULATED NODES · NO LIVE FEED</span>
+        </div>
+        <p class="muted">Compare structural scam patterns without retaining or distributing the message itself. Synthetic fixture signatures are clearly labeled.</p>
+        <div class="immunity-stats" id="immunity-stats" aria-live="polite">
+          <div><strong id="stat-signatures">—</strong><span>LOCAL SIGNATURES</span></div>
+          <div><strong id="stat-verified">—</strong><span>VERIFIED FIXTURES</span></div>
+          <div><strong id="stat-reports">—</strong><span>UNVERIFIED REPORTS</span></div>
+          <div><strong id="stat-revoked">—</strong><span>REVOKED</span></div>
+          <div><strong id="stat-new">—</strong><span>NEW PATTERNS</span></div>
+          <div><strong id="stat-related">—</strong><span>RELATED MATCHES</span></div>
+          <div><strong>3</strong><span>SIMULATED NODES</span></div>
+          <div><strong id="stat-sync">LOCAL ONLY</strong><span>LAST SYNC</span></div>
+        </div>
+        <form id="immunity-form" class="immunity-form">
+          <label for="immunity-input">Compare a simulated message against local Scam DNA</label>
+          <textarea id="immunity-input" maxlength="5000" placeholder="Use a fictional scam example; this form extracts feature labels only."></textarea>
+          <div class="immunity-actions">
+            <button id="immunity-analyze" class="secondary-button" type="submit">Compare patterns</button>
+            <button id="network-simulate" class="primary-button" type="button">Run 3-node simulation</button>
+          </div>
+        </form>
+        <div id="immunity-result" class="immunity-result" aria-live="polite">Submit a message to compare; message text is not added to the signature database.</div>
       </section>
 
       <section class="panel evidence-panel" id="evidence">

@@ -107,6 +107,19 @@ textarea::placeholder, input::placeholder { color: #627887; }
 .dna-foot { display: flex; justify-content: space-between; margin-top: 13px; color: var(--dim); font-size: 8px; }
 .dna-foot strong { color: var(--accent); font-size: 10px; }
 .evidence-panel { margin-top: 18px; }
+.immunity-panel { margin-top: 18px; padding: 24px; }
+.immunity-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin: 18px 0 22px; }
+.immunity-stats > div { min-height: 67px; display: flex; flex-direction: column; justify-content: center; gap: 7px; padding: 11px 13px; border: 1px solid #203544; border-radius: 9px; background: #091722; }
+.immunity-stats strong { color: var(--accent); font: 700 20px var(--display); }
+.immunity-stats span { color: var(--dim); font: 8px var(--mono); letter-spacing: .08em; }
+.immunity-form { padding-top: 3px; }
+.immunity-form textarea { min-height: 90px; }
+.immunity-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 10px; }
+.immunity-result { margin-top: 16px; padding: 15px; border: 1px solid #29404e; border-radius: 9px; background: #091722; color: #b6c8d1; font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
+.immunity-result > strong { display: block; margin-bottom: 8px; color: var(--accent); font: 600 12px var(--mono); text-transform: uppercase; }
+.immunity-result p { margin: 5px 0; }
+.immunity-result p strong { color: #edf5f8; }
+.immunity-result .disclaimer { margin-top: 10px; }
 .evidence-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px; border: 1px solid #203544; border-radius: 9px; background: #091722; }
 .evidence-copy strong { font-size: 12px; }
 .evidence-copy p { margin: 5px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
@@ -116,6 +129,8 @@ footer b { color: var(--accent); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 body.light { color-scheme: light; --bg: #f0f5f6; --surface: #fff; --surface-raised: #f7fbfb; --line: #d8e3e7; --text: #142630; --muted: #506b77; --dim: #708993; --accent: #087c67; --accent-dark: #e0f3ed; }
 body.light .pillar, body.light .sample-card, body.light .result-box, body.light .conversation, body.light .evidence-row, body.light textarea, body.light .inline-form input { background: #f7fbfb; color: var(--text); }
+body.light .immunity-stats > div, body.light .immunity-result { background: #f7fbfb; color: var(--text); }
+body.light .immunity-result p strong { color: #142630; }
 body.light .pillar.active, body.light .pillar:hover { background: #e4f4ef; }
 body.light .result-box.suspicious { background: #fff0ef; }
 body.light .result-box.review { background: #fff8e9; }
@@ -130,6 +145,8 @@ body.light .dna-code { color: #116b5a; }
   .hero-badge { width: fit-content; margin-top: 22px; }
   .workspace-grid, .lower-grid { grid-template-columns: 1fr; }
   .analysis-panel, .examples-panel, .lower-grid .panel, .evidence-panel { padding: 18px; }
+  .immunity-panel { padding: 18px; }
+  .immunity-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pillar-nav { margin-right: -16px; padding-right: 16px; }
   .evidence-row { align-items: flex-start; flex-direction: column; }
   footer { padding: 18px 16px 24px; font-size: 7px; }
@@ -139,6 +156,8 @@ body.light .dna-code { color: #116b5a; }
   .inline-form { flex-direction: column; }
   .inline-form button { width: 100%; }
   .section-heading h2 { font-size: 18px; }
+  .immunity-actions { flex-direction: column; }
+  .immunity-actions button { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }

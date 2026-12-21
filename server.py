@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
+import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -20,6 +21,14 @@ from airus.engine import (
     create_evidence_report,
     signature_similarity,
 )
+from airus.immunity import (
+    ImmunityStore,
+    SignatureError,
+    extract_features,
+    get_shared_signing_key,
+    seed_synthetic_fixtures,
+    simulate_three_node_network,
+)
 from airus.simulation import decoy_reply_ai, simulated_reply
 
 
@@ -32,6 +41,7 @@ _requests: dict[str, deque[float]] = defaultdict(deque)
 _decoy_sessions: dict[str, dict[str, object]] = {}
 _session_id_re = re.compile(r"[A-Za-z0-9_-]{16,128}")
 _inference = None
+_immunity_store = None
 
 
 def get_inference() -> AIInference:
@@ -42,6 +52,17 @@ def get_inference() -> AIInference:
         except (AIProviderError, ValueError):
             _inference = AIInference(AIConfig("none", "", "", None, 0.0, 0))
     return _inference
+
+
+def get_immunity_store() -> ImmunityStore:
+    global _immunity_store
+    if _immunity_store is None:
+        data_dir = Path(os.environ.get("AIRUS_DATA_DIR", str(ROOT / "data")))
+        data_dir.mkdir(parents=True, exist_ok=True)
+        db_path = os.environ.get("AIRUS_IMMUNITY_DB", str(data_dir / "immunity.sqlite3"))
+        _immunity_store = ImmunityStore(db_path)
+        seed_synthetic_fixtures(_immunity_store)
+    return _immunity_store
 
 _STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -117,6 +138,7 @@ class AirusHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         path = urlsplit(self.path).path
+        store = get_immunity_store() if path.startswith("/api/immunity/") else None
         if path == "/api/health":
             inference = get_inference()
             self._send_json(
@@ -127,6 +149,30 @@ class AirusHandler(BaseHTTPRequestHandler):
                     "ai_status": "configured" if inference.is_enabled() else "not_configured",
                     "ai_provider": inference.config.provider if inference.is_enabled() else "none",
                     "model": inference.config.model if inference.is_enabled() else "none",
+                },
+            )
+            return
+        if path == "/api/immunity/overview" and store:
+            signatures = store.list_signatures()
+            self._send_json(
+                200,
+                {
+                    "stats": store.stats(),
+                    "signatures": [
+                        {
+                            "signature_id": item["signature_id"],
+                            "category": item["category"],
+                            "features": item["features"],
+                            "verification_status": item["verification_status"],
+                            "source_type": item["source_type"],
+                            "expires_at": item["expires_at"],
+                            "revoked": item["revoked"],
+                            "serialized_bytes": item["serialized_bytes"],
+                        }
+                        for item in signatures
+                    ],
+                    "audit": store.audit_events(10),
+                    "network_claim": "simulated_local_nodes_only",
                 },
             )
             return
@@ -211,6 +257,90 @@ class AirusHandler(BaseHTTPRequestHandler):
                         "contains_message_content": False,
                     },
                 )
+            elif path == "/api/immunity/analyze":
+                store = get_immunity_store()
+                message = payload.get("message")
+                analysis = analyze_message(message)
+                extracted = extract_features(message)
+                comparison = store.compare(extracted["features"])
+                if comparison["result"] == "new_or_unknown":
+                    store.add_unverified_report(extracted["features"], extracted["category"])
+                self._send_json(
+                    200,
+                    {
+                        "analysis_type": "local_deterministic_immunity",
+                        "classification": analysis["classification"],
+                        "findings": analysis["findings"],
+                        "scam_dna_v1": analysis["scam_dna"],
+                        "scam_dna": extracted["fingerprint"],
+                        "pattern": extracted,
+                        "comparison": comparison,
+                        "threat_evolution": {
+                            "status": comparison["result"],
+                            "similarity": comparison["similarity"],
+                            "matching_features": comparison["matching_features"],
+                            "differing_features": {
+                                "incoming_only": comparison["incoming_only_features"],
+                                "signature_only": comparison["signature_only_features"],
+                            },
+                            "authorship_claim": "similarity does not establish common authorship",
+                        },
+                        "intelligence_source": "local_synthetic_fixtures_and_user_reports",
+                    },
+                )
+            elif path == "/api/immunity/simulate":
+                store = get_immunity_store()
+                message = payload.get("message")
+                if not isinstance(message, str) or not message.strip() or len(message) > 5_000:
+                    raise ValueError("message must be a non-empty string of at most 5000 characters")
+                result = simulate_three_node_network(message)
+                store.record_network_simulation(result["nodes_received"], result["nodes_total"])
+                self._send_json(200, result)
+            elif path == "/api/immunity/export":
+                store = get_immunity_store()
+                signing_key = get_shared_signing_key(os.environ.get("AIRUS_IMMUNITY_SIGNING_KEY"))
+                signature_id = payload.get("signature_id")
+                if not isinstance(signature_id, str) or len(signature_id) > 64:
+                    raise ValueError("valid signature_id is required")
+                encoded = store.export_signature(signature_id, signing_key)
+                self._send_json(
+                    200,
+                    {
+                        "format": "airus-immunity-signature",
+                        "signature_id": signature_id,
+                        "payload_base64": base64.b64encode(encoded).decode("ascii"),
+                        "serialized_bytes": len(encoded),
+                    },
+                )
+            elif path == "/api/immunity/import":
+                store = get_immunity_store()
+                signing_key = get_shared_signing_key(os.environ.get("AIRUS_IMMUNITY_SIGNING_KEY"))
+                encoded_text = payload.get("payload_base64")
+                if not isinstance(encoded_text, str) or len(encoded_text) > 11_000:
+                    raise ValueError("payload_base64 is required and must be at most 11000 characters")
+                try:
+                    encoded = base64.b64decode(encoded_text, validate=True)
+                except (ValueError, base64.binascii.Error) as exc:
+                    raise ValueError("payload_base64 is malformed") from exc
+                signature, inserted = store.import_signature(encoded, signing_key)
+                self._send_json(
+                    200,
+                    {
+                        "imported": inserted,
+                        "duplicate": not inserted,
+                        "signature_id": signature["signature_id"],
+                        "verification_status": signature["verification_status"],
+                        "shared_message_content": False,
+                    },
+                )
+            elif path == "/api/immunity/revoke":
+                store = get_immunity_store()
+                signature_id = payload.get("signature_id")
+                reason = payload.get("reason")
+                if not isinstance(signature_id, str):
+                    raise ValueError("signature_id is required")
+                revoked = store.revoke(signature_id, reason)
+                self._send_json(200, {"revoked": revoked, "signature_id": signature_id})
             elif path == "/api/evidence":
                 message = payload.get("message")
                 analysis = analyze_hybrid(message, get_inference())
