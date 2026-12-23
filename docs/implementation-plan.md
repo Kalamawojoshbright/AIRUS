@@ -59,6 +59,13 @@ network is simulated only; no external sharing or live feed is implemented.
 See `docs/immunity-network.md` for the schema, trust model, measurable fixture
 results, and limitations.
 
+Milestone 4 adds bounded static APK inspection with in-memory ZIP reading,
+plain/binary Android manifest extraction, permission and component findings,
+local exact-hash lookups, and a downloadable report. APKs are never executed
+or extracted. The dashboard's generated sample is intentionally synthetic and
+not installable. See `docs/phone-guard.md` for parser and signature-validation
+limits.
+
 ## Demo walkthrough
 
 1. Select the labeled simulated mobile-money message and run Unmask.

@@ -132,6 +132,23 @@
         <div id="immunity-result" class="immunity-result" aria-live="polite">Submit a message to compare; message text is not added to the signature database.</div>
       </section>
 
+      <section class="panel phone-guard-panel" id="phone-guard">
+        <div class="section-heading">
+          <div><p class="eyebrow">STATIC APK INSPECTION</p><h2>Phone Guard</h2></div>
+          <span class="tag">APK IS NEVER EXECUTED</span>
+        </div>
+        <p class="muted">Inspect an Android package manifest, permissions, components, network indicators and SHA-256 locally. Static analysis cannot prove an app is safe.</p>
+        <div class="apk-controls">
+          <label class="file-picker" for="apk-file">Choose an APK file <input id="apk-file" type="file" accept=".apk,application/vnd.android.package-archive,application/octet-stream"></label>
+          <button id="sample-apk" class="secondary-button" type="button">Analyze synthetic sample APK</button>
+          <span id="apk-file-name" class="muted">Maximum upload: 50 MiB</span>
+        </div>
+        <div id="apk-progress" class="apk-progress" role="status" aria-live="polite">No package inspected yet.</div>
+        <div id="apk-report" class="apk-report empty-state">Choose an APK or explicitly labeled synthetic fixture to start static inspection.</div>
+        <button id="apk-download" class="secondary-button" type="button" disabled>Download inspection report</button>
+        <p class="disclaimer">APK bytes are processed in memory and discarded after analysis. The sample is synthetic and not installable. No device-wide or real-time protection is provided.</p>
+      </section>
+
       <section class="panel evidence-panel" id="evidence">
         <div class="section-heading">
           <div><p class="eyebrow">AFTER THE ATTACK</p><h2>Preserve the evidence</h2></div>

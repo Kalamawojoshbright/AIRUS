@@ -29,6 +29,14 @@ from airus.immunity import (
     seed_synthetic_fixtures,
     simulate_three_node_network,
 )
+from airus.phone_guard import (
+    APKInspectionError,
+    MAX_APK_BYTES,
+    build_sample_apk,
+    inspect_apk,
+    is_synthetic_sample,
+    load_local_hash_database,
+)
 from airus.simulation import decoy_reply_ai, simulated_reply
 
 
@@ -176,6 +184,17 @@ class AirusHandler(BaseHTTPRequestHandler):
                 },
             )
             return
+        if path == "/api/phone-guard/sample":
+            sample = build_sample_apk()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/vnd.android.package-archive")
+            self.send_header("Content-Length", str(len(sample)))
+            self.send_header("X-APK-Sample", "synthetic-not-installable")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(sample)
+            return
         entry = _STATIC_FILES.get(path)
         if entry is None:
             self._send_json(404, {"error": "not found"})
@@ -189,6 +208,9 @@ class AirusHandler(BaseHTTPRequestHandler):
         if self._limited():
             return
         path = urlsplit(self.path).path
+        if path == "/api/phone-guard/analyze":
+            self._handle_apk_upload()
+            return
         try:
             payload = self._read_json()
             if path == "/api/analyze":
@@ -349,6 +371,42 @@ class AirusHandler(BaseHTTPRequestHandler):
                 self._send_json(404, {"error": "not found"})
         except ValueError as exc:
             self._send_json(400, {"error": str(exc)})
+
+    def _handle_apk_upload(self) -> None:
+        content_type = self.headers.get_content_type()
+        if content_type not in {"application/vnd.android.package-archive", "application/octet-stream"}:
+            self._send_json(415, {"error": "upload must use application/vnd.android.package-archive or application/octet-stream"})
+            return
+        raw_length = self.headers.get("Content-Length")
+        try:
+            length = int(raw_length or "0")
+        except ValueError:
+            self._send_json(400, {"error": "invalid Content-Length"})
+            return
+        if length < 1 or length > MAX_APK_BYTES:
+            self._send_json(413, {"error": "APK must be between 1 byte and 50 MiB"})
+            return
+        try:
+            data = self.rfile.read(length)
+            if len(data) != length:
+                raise APKInspectionError("incomplete upload")
+            filename = self.headers.get("X-APK-Filename", "upload.apk")
+            hash_path = os.environ.get(
+                "AIRUS_APK_HASH_DB",
+                str(ROOT / "airus" / "known_apk_hashes.json"),
+            )
+            known_hashes = load_local_hash_database(hash_path) if Path(hash_path).exists() else {}
+            report = inspect_apk(
+                data,
+                filename,
+                known_hashes,
+                sample_fixture=is_synthetic_sample(data),
+            )
+            self._send_json(200, report)
+        except APKInspectionError as exc:
+            self._send_json(400, {"error": str(exc), "execution": "not_executed"})
+        except (OSError, ValueError, json.JSONDecodeError):
+            self._send_json(500, {"error": "APK inspection could not be completed safely"})
 
 
 def main() -> None:

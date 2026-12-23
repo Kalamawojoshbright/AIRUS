@@ -120,6 +120,39 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(result["nodes_received"], 3)
         self.assertEqual(result["nodes"][1]["result"]["result"], "similar_pattern")
 
+    def test_phone_guard_sample_upload_and_invalid_upload(self):
+        sample_request = urllib.request.Request(
+            self.base_url + "/api/phone-guard/sample",
+            method="GET",
+        )
+        with urllib.request.urlopen(sample_request, timeout=2) as response:
+            sample = response.read()
+            self.assertEqual(response.headers["X-APK-Sample"], "synthetic-not-installable")
+        request = urllib.request.Request(
+            self.base_url + "/api/phone-guard/analyze",
+            data=sample,
+            headers={
+                "Content-Type": "application/vnd.android.package-archive",
+                "X-APK-Filename": "controlled-sample.apk",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=5) as response:
+            report = json.load(response)
+        self.assertTrue(report["sample_fixture"])
+        self.assertEqual(report["execution"], "not_executed")
+        self.assertEqual(report["risk_assessment"]["outcome"], "HIGH RISK")
+
+        invalid = urllib.request.Request(
+            self.base_url + "/api/phone-guard/analyze",
+            data=b"not an apk",
+            headers={"Content-Type": "application/octet-stream"},
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(invalid, timeout=2)
+        self.assertEqual(error.exception.code, 400)
+
     def test_signed_import_export_api_deduplicates_without_returning_key(self):
         signature = server._immunity_store.list_signatures()[0]
         with patch.dict(os.environ, {"AIRUS_IMMUNITY_SIGNING_KEY": "test-key-not-for-production-1234567890"}):

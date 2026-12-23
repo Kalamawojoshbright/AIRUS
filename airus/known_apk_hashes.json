@@ -1,0 +1,10 @@
+{
+  "hashes": [
+    {
+      "sha256": "89878a16a4e747075735ea70962ce51913875e8d16be09281ad7c2869b4071c2",
+      "classification": "known_malicious_test",
+      "source": "AIRUS synthetic static-analysis fixture",
+      "reason": "Controlled local hash-match test only; not a real-world malware indicator."
+    }
+  ]
+}

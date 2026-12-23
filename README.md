@@ -33,6 +33,9 @@ address and port.
   submitted text, UTC timestamp, SHA-256 digest, indicators, and Scam DNA.
 - **Phone Bodyguard foundation:** checks pasted URLs as text only; it does not
   open or fetch them.
+- **PHONE GUARD:** statically inspects APK ZIP/manifests, permissions,
+  components, indicators, and SHA-256 without executing or saving APKs.
+  Findings are triage evidence, not proof that an app is malicious or safe.
 
 The hybrid scanner always has a rule-based security layer. AI is unavailable
 until provider credentials are configured. The prototype has no verified
@@ -43,6 +46,8 @@ data and must not be presented as a measured field detection rate.
 See [the Immunity Network design](docs/immunity-network.md) and
 [implementation plan](docs/implementation-plan.md) for schema, lifecycle,
 benchmark methodology, milestones, and limitations.
+See [PHONE GUARD documentation](docs/phone-guard.md) for APK format handling,
+permission evidence, risk scoring, safe upload, and analysis limits.
 
 ## Tests
 

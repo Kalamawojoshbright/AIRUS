@@ -348,3 +348,132 @@ document.querySelectorAll("[data-sample]").forEach((button) => {
     immunityInput.value = samples[button.dataset.sample];
   });
 });
+
+let latestApkReport = null;
+const apkInput = document.querySelector("#apk-file");
+const apkProgress = document.querySelector("#apk-progress");
+const apkReport = document.querySelector("#apk-report");
+const apkDownload = document.querySelector("#apk-download");
+
+async function inspectApk(file, sample = false) {
+  if (!file || file.size > 50 * 1024 * 1024) {
+    apkProgress.textContent = "File exceeds the 50 MiB upload limit.";
+    return;
+  }
+  apkProgress.textContent = "Inspecting archive and Android manifest… APK execution is disabled.";
+  apkReport.replaceChildren();
+  try {
+    const response = await fetch("/api/phone-guard/analyze", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/vnd.android.package-archive",
+        "X-APK-Filename": sample ? "airus-synthetic-fixture.apk" : file.name
+      },
+      body: file
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || `Inspection failed (${response.status})`);
+    latestApkReport = result;
+    renderApkReport(result);
+    apkProgress.textContent = result.sample_fixture
+      ? "Synthetic fixture analyzed. This is intentionally fabricated and not installable."
+      : "Static inspection complete. APK was not executed.";
+    apkDownload.disabled = false;
+  } catch (error) {
+    latestApkReport = null;
+    apkDownload.disabled = true;
+    apkReport.textContent = `Inspection failed: ${error.message}`;
+    apkProgress.textContent = "No report generated.";
+  }
+}
+
+function renderApkReport(report) {
+  apkReport.replaceChildren();
+  apkReport.className = "apk-report";
+  const heading = document.createElement("div");
+  heading.className = `apk-risk ${report.risk_assessment.outcome === "HIGH RISK" ? "risk-high" : report.risk_assessment.outcome === "REVIEW REQUIRED" ? "risk-review" : "risk-low"}`;
+  const riskLabel = document.createElement("strong");
+  riskLabel.textContent = `${report.risk_assessment.outcome} · ${report.risk_assessment.score}/100`;
+  heading.append(riskLabel);
+  if (report.sample_fixture) {
+    const marker = document.createElement("span");
+    marker.textContent = "SYNTHETIC TEST FIXTURE · NOT INSTALLABLE";
+    heading.append(marker);
+  }
+  apkReport.append(heading);
+
+  const addSection = (titleText, rows) => {
+    const section = document.createElement("section");
+    section.className = "apk-report-section";
+    const title = document.createElement("h3");
+    title.textContent = titleText;
+    section.append(title);
+    for (const [label, value] of rows) {
+      const row = document.createElement("p");
+      const key = document.createElement("strong");
+      key.textContent = `${label}: `;
+      row.append(key, document.createTextNode(String(value ?? "Not declared")));
+      section.append(row);
+    }
+    apkReport.append(section);
+  };
+  addSection("Application", [
+    ["Name", report.application.application_name],
+    ["Package", report.application.package_name],
+    ["Version", `${report.application.version_name || "unknown"} (${report.application.version_code || "unknown"})`],
+    ["SDK", `min ${report.application.min_sdk || "unknown"} · target ${report.application.target_sdk || "unknown"}`],
+    ["File size", `${report.file.size_bytes.toLocaleString()} bytes`],
+    ["SHA-256", report.file.sha256],
+    ["Execution", report.execution]
+  ]);
+  addSection("Components", [
+    ["Activities / services / receivers / providers", Object.entries(report.component_counts).map(([key, value]) => `${key} ${value}`).join(" · ")],
+    ["Exported components", report.components.filter((component) => component.exported).map((component) => component.name).join(", ") || "None declared"]
+  ]);
+  addSection("Permissions", [
+    ["Requested", report.permissions.join(", ") || "None"],
+    ["Permission evidence", report.permission_analysis.filter((item) => item.type === "sensitive_permission").map((item) => `${item.permission}: ${item.what_it_allows} ${item.context}`).join(" | ") || "No listed sensitive permissions"]
+  ]);
+  addSection("Static findings", [
+    ["Evidence", report.risk_assessment.findings.map((item) => `${item.type}: ${item.evidence || JSON.stringify(item.evidence ?? "")}`).join(" | ") || "No listed findings"],
+    ["Known hash", report.risk_assessment.findings.find((item) => item.type === "known_hash_match")?.indicator?.classification || "No local hash match"],
+    ["Embedded domains", report.embedded_domains.join(", ") || "None found"],
+    ["Signing certificate", `${report.signing_certificate.status}; certificate details: ${report.signing_certificate.certificates.length}`],
+    ["Recommendation", report.risk_assessment.recommendation]
+  ]);
+  const limitations = document.createElement("p");
+  limitations.className = "disclaimer";
+  limitations.textContent = report.risk_assessment.limitations.join(" ");
+  apkReport.append(limitations);
+}
+
+apkInput.addEventListener("change", () => {
+  const file = apkInput.files?.[0];
+  if (!file) return;
+  document.querySelector("#apk-file-name").textContent = `${file.name} · ${file.size.toLocaleString()} bytes`;
+  inspectApk(file);
+});
+
+document.querySelector("#sample-apk").addEventListener("click", async () => {
+  apkProgress.textContent = "Preparing labeled synthetic APK fixture…";
+  try {
+    const response = await fetch("/api/phone-guard/sample");
+    if (!response.ok) throw new Error("Could not load synthetic fixture");
+    const blob = await response.blob();
+    const file = new File([blob], "airus-synthetic-fixture.apk", { type: "application/vnd.android.package-archive" });
+    document.querySelector("#apk-file-name").textContent = `${file.name} · synthetic fixture`;
+    await inspectApk(file, true);
+  } catch (error) {
+    apkProgress.textContent = `Sample fixture unavailable: ${error.message}`;
+  }
+});
+
+apkDownload.addEventListener("click", () => {
+  if (!latestApkReport) return;
+  const blob = new Blob([JSON.stringify(latestApkReport, null, 2)], { type: "application/json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `airus-phone-guard-${latestApkReport.file.sha256.slice(0, 12)}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1_000);
+});

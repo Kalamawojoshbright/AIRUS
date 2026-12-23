@@ -120,6 +120,26 @@ textarea::placeholder, input::placeholder { color: #627887; }
 .immunity-result p { margin: 5px 0; }
 .immunity-result p strong { color: #edf5f8; }
 .immunity-result .disclaimer { margin-top: 10px; }
+.phone-guard-panel { margin-top: 18px; padding: 24px; }
+.apk-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.file-picker { position: relative; display: inline-flex; min-height: 42px; align-items: center; padding: 0 15px; border: 1px solid #31515e; border-radius: 8px; background: #132a34; color: #b6d2d2; font-size: 12px; font-weight: 700; cursor: pointer; }
+.file-picker:hover { border-color: var(--accent); color: var(--accent); }
+.file-picker input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.apk-controls .muted { margin: 0; font-size: 10px; }
+.apk-progress { margin: 15px 0 10px; color: var(--muted); font: 10px var(--mono); }
+.apk-report { margin: 14px 0; padding: 15px; border: 1px solid #29404e; border-radius: 9px; background: #091722; overflow-wrap: anywhere; }
+.apk-report.empty-state { color: var(--dim); font-size: 11px; }
+.apk-risk { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 12px; border: 1px solid #385063; border-radius: 8px; }
+.apk-risk strong { font: 700 14px var(--display); }
+.apk-risk span { color: var(--amber); font: 9px var(--mono); }
+.risk-high { border-color: #78403f; background: #281a1c; color: #ff9a91; }
+.risk-review { border-color: #6a5838; background: #292319; color: var(--amber); }
+.risk-low { border-color: #326354; background: #112722; color: var(--accent); }
+.apk-report-section { margin-top: 16px; }
+.apk-report-section h3 { margin: 0 0 8px; font: 600 12px var(--display); }
+.apk-report-section p { margin: 5px 0; color: #a9bdc7; font-size: 10px; line-height: 1.55; }
+.apk-report-section p strong { color: var(--text); }
+.phone-guard-panel > .secondary-button { margin-bottom: 12px; }
 .evidence-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px; border: 1px solid #203544; border-radius: 9px; background: #091722; }
 .evidence-copy strong { font-size: 12px; }
 .evidence-copy p { margin: 5px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
@@ -131,6 +151,9 @@ body.light { color-scheme: light; --bg: #f0f5f6; --surface: #fff; --surface-rais
 body.light .pillar, body.light .sample-card, body.light .result-box, body.light .conversation, body.light .evidence-row, body.light textarea, body.light .inline-form input { background: #f7fbfb; color: var(--text); }
 body.light .immunity-stats > div, body.light .immunity-result { background: #f7fbfb; color: var(--text); }
 body.light .immunity-result p strong { color: #142630; }
+body.light .apk-report { background: #f7fbfb; }
+body.light .apk-report-section p { color: #506b77; }
+body.light .apk-report-section p strong { color: #142630; }
 body.light .pillar.active, body.light .pillar:hover { background: #e4f4ef; }
 body.light .result-box.suspicious { background: #fff0ef; }
 body.light .result-box.review { background: #fff8e9; }
@@ -146,6 +169,7 @@ body.light .dna-code { color: #116b5a; }
   .workspace-grid, .lower-grid { grid-template-columns: 1fr; }
   .analysis-panel, .examples-panel, .lower-grid .panel, .evidence-panel { padding: 18px; }
   .immunity-panel { padding: 18px; }
+  .phone-guard-panel { padding: 18px; }
   .immunity-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pillar-nav { margin-right: -16px; padding-right: 16px; }
   .evidence-row { align-items: flex-start; flex-direction: column; }
@@ -158,6 +182,9 @@ body.light .dna-code { color: #116b5a; }
   .section-heading h2 { font-size: 18px; }
   .immunity-actions { flex-direction: column; }
   .immunity-actions button { width: 100%; }
+  .apk-controls { align-items: stretch; flex-direction: column; }
+  .apk-controls > * { width: 100%; }
+  .file-picker { justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
