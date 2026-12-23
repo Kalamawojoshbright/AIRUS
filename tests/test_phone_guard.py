@@ -5,11 +5,13 @@ import json
 import tempfile
 import unittest
 import zipfile
+from pathlib import Path
 
 from airus.phone_guard import (
     APKInspectionError,
     MAX_APK_BYTES,
     _parse_binary_axml,
+    _typed_value,
     build_sample_apk,
     inspect_apk,
     is_synthetic_sample,
@@ -120,6 +122,46 @@ def apk_with_manifest(manifest: bytes, extras: dict[str, bytes] | None = None) -
 
 
 class APKInspectionTests(unittest.TestCase):
+    def test_genuine_newpipe_binary_manifest_regression(self):
+        fixture_root = Path(__file__).parent / "data"
+        metadata = json.loads(
+            (fixture_root / "newpipe-v0.29.3.json").read_text(encoding="utf-8")
+        )
+        manifest = (fixture_root / "newpipe-v0.29.3-AndroidManifest.bin").read_bytes()
+        report = inspect_apk(apk_with_manifest(manifest), "NewPipe_v0.29.3.apk")
+        self.assertEqual(report["application"]["package_name"], metadata["package_name"])
+        self.assertEqual(report["application"]["version_name"], metadata["version_name"])
+        self.assertEqual(report["application"]["version_code"], metadata["version_code"])
+        self.assertEqual(report["application"]["min_sdk"], metadata["min_sdk"])
+        self.assertEqual(report["application"]["target_sdk"], metadata["target_sdk"])
+        self.assertEqual(len(report["permissions"]), metadata["permission_count"])
+        self.assertEqual(report["component_counts"], metadata["component_counts"])
+        self.assertEqual(report["archive"]["entry_count"], 1)
+
+    def test_malformed_binary_xml_and_typed_attributes_are_rejected_or_supported(self):
+        with self.assertRaises(APKInspectionError):
+            _parse_binary_axml(b"\x03\x00\x08\x00\x08\x00\x00\x00")
+        with self.assertRaises(APKInspectionError):
+            _parse_binary_axml(
+                (0x0003).to_bytes(2, "little")
+                + (8).to_bytes(2, "little")
+                + (16).to_bytes(4, "little")
+                + b"\x00" * 8
+            )
+        boolean_attribute = bytearray(20)
+        boolean_attribute[8:12] = (-1).to_bytes(4, "little", signed=True)
+        boolean_attribute[15] = 0x12
+        boolean_attribute[16:20] = (1).to_bytes(4, "little")
+        self.assertEqual(_typed_value(bytes(boolean_attribute), []), "true")
+        reference_attribute = bytearray(20)
+        reference_attribute[8:12] = (-1).to_bytes(4, "little", signed=True)
+        reference_attribute[15] = 0x01
+        reference_attribute[16:20] = (0x7F13003A).to_bytes(4, "little")
+        self.assertEqual(
+            _typed_value(bytes(reference_attribute), [], {0x7F13003A: "NewPipe"}),
+            "NewPipe",
+        )
+
     def test_synthetic_sample_metadata_permissions_components_and_findings(self):
         data = build_sample_apk()
         report = inspect_apk(data, "fixture.apk", sample_fixture=True)

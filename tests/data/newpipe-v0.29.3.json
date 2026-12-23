@@ -1,0 +1,26 @@
+{
+  "source": "https://github.com/TeamNewPipe/NewPipe/releases/tag/v0.29.3",
+  "asset": "NewPipe_v0.29.3.apk",
+  "sha256": "0ab2b9b5103bd3173cb4540f9a2fe660d93a44ac17254e7d13b26d1d8f012192",
+  "package_name": "org.schabi.newpipe",
+  "application_name": "NewPipe",
+  "version_name": "0.29.3",
+  "version_code": "1017",
+  "min_sdk": "23",
+  "target_sdk": "35",
+  "permission_count": 11,
+  "component_counts": {
+    "activity": 13,
+    "service": 12,
+    "receiver": 5,
+    "provider": 4
+  },
+  "certificate": {
+    "subject": "C = DE, CN = Christian Schabesberger",
+    "issuer": "C = DE, CN = Christian Schabesberger",
+    "serial_number_hex": "2c910744",
+    "not_before": "2017-04-13T20:57:47Z",
+    "not_after": "2042-04-07T20:57:47Z"
+  },
+  "note": "The binary AndroidManifest.xml fixture is structural data only; the APK is not stored."
+}

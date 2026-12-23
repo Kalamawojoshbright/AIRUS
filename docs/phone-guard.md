@@ -90,6 +90,46 @@ binary-AXML manifests, corrupt archives, traversal paths, DTD/entity
 manifests, oversized payloads, and compression bombs. These do not replace
 testing with a broad corpus of real-world installable APKs.
 
+## Milestone 4.1 real-APK validation
+
+The implementation was also inspected against the genuine open-source
+[NewPipe v0.29.3 APK](https://github.com/TeamNewPipe/NewPipe/releases/tag/v0.29.3)
+(`NewPipe_v0.29.3.apk`). The APK was downloaded from the project's release
+assets and was not executed or installed.
+
+- SHA-256:
+  `0ab2b9b5103bd3173cb4540f9a2fe660d93a44ac17254e7d13b26d1d8f012192`
+- Package: `org.schabi.newpipe`
+- Application label: `NewPipe`
+- Version: `0.29.3` (`1017`)
+- SDK: minimum `23`, target `35`
+- Requested permissions: 11
+- Components: 13 activities, 12 services, 5 receivers, 4 providers
+- Independent metadata cross-check: Androguard reported the same package,
+  version, SDK, permission, and component totals.
+
+The binary manifest parser successfully handled the real UTF-8 string pool,
+namespaced typed attributes, integer and boolean values, start/end element
+chunks, and component/permission declarations. A bounded `resources.arsc`
+parser now resolves simple string resource references for application labels
+and other manifest attributes. It is not a complete resource-table
+implementation and does not implement complex resources or locale fallback
+beyond selecting a supported string entry.
+
+The APK contains a PKCS#7 `.RSA` signing file. Independent OpenSSL parsing
+identified a self-issued certificate with subject/issuer
+`C = DE, CN = Christian Schabesberger`, serial
+`2c910744`, validity `2017-04-13` through `2042-04-07`. This is certificate
+metadata extraction only. The project does not verify the APK v2/v3 signature
+blocks, certificate-chain trust, APK signing-lineage integrity, or publisher
+identity. The optional in-process certificate parser reports the same metadata
+only when `cryptography` is available.
+
+The repository preserves the real APK's binary manifest and independent
+metadata in `tests/data/`; it does not preserve or commit the third-party APK
+binary. The first genuine-manifest regression test extracts package, version,
+SDK, permissions, and component counts from that structural fixture.
+
 This static parser is a research prototype. It does not validate APK v2/v3
 signature blocks, fully resolve Android resource-table strings, disassemble
 DEX code, follow dynamic loading, detect obfuscation, execute malware in a

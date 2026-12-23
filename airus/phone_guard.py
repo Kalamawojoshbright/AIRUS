@@ -147,24 +147,124 @@ def _string(strings: list[str], index: int) -> str | None:
     return strings[index] if 0 <= index < len(strings) else None
 
 
-def _typed_value(attribute: bytes, strings: list[str]) -> str | None:
+def _typed_value(
+    attribute: bytes,
+    strings: list[str],
+    resources: dict[int, str] | None = None,
+) -> str | None:
     if len(attribute) < 20:
         return None
     raw_index = int.from_bytes(attribute[8:12], "little", signed=True)
-    if raw_index >= 0:
-        return _string(strings, raw_index)
     value_type = attribute[15]
     value = int.from_bytes(attribute[16:20], "little")
+    if value_type == 0x01:
+        if resources:
+            resolved = resources.get(value)
+            if resolved:
+                return resolved
+        return f"@0x{value:08x}"
     if value_type == 0x03:
         return _string(strings, value)
     if value_type == 0x12:
         return "true" if value else "false"
     if value_type in (0x10, 0x11):
         return str(value)
+    if raw_index >= 0:
+        return _string(strings, raw_index)
     return None
 
 
-def _parse_binary_axml(data: bytes) -> ET.Element:
+def _parse_resource_table(data: bytes) -> dict[int, str]:
+    """Resolve simple string resource entries from an Android resource table."""
+    if len(data) < 12:
+        return {}
+    if int.from_bytes(data[0:2], "little") != 0x0002:
+        return {}
+    file_size = int.from_bytes(data[4:8], "little")
+    if file_size > len(data) or file_size < 12:
+        return {}
+
+    global_strings: list[str] = []
+    packages: list[tuple[int, bytes]] = []
+    pos = 12
+    while pos + 8 <= file_size:
+        chunk_type = int.from_bytes(data[pos:pos + 2], "little")
+        header_size = int.from_bytes(data[pos + 2:pos + 4], "little")
+        chunk_size = int.from_bytes(data[pos + 4:pos + 8], "little")
+        if header_size < 8 or chunk_size < header_size or pos + chunk_size > file_size:
+            return {}
+        chunk = data[pos:pos + chunk_size]
+        if chunk_type == 0x0001 and not global_strings:
+            try:
+                global_strings = _parse_string_pool(chunk)
+            except APKInspectionError:
+                global_strings = []
+        elif chunk_type == 0x0200:
+            package_id = int.from_bytes(chunk[8:12], "little") if len(chunk) >= 12 else 0
+            if package_id:
+                packages.append((package_id, chunk))
+        pos += chunk_size
+
+    resources: dict[int, str] = {}
+    for package_id, package in packages:
+        package_header_size = int.from_bytes(package[2:4], "little")
+        pos = package_header_size
+        while pos + 8 <= len(package):
+            chunk_type = int.from_bytes(package[pos:pos + 2], "little")
+            header_size = int.from_bytes(package[pos + 2:pos + 4], "little")
+            chunk_size = int.from_bytes(package[pos + 4:pos + 8], "little")
+            if header_size < 8 or chunk_size < header_size or pos + chunk_size > len(package):
+                break
+            chunk = package[pos:pos + chunk_size]
+            if chunk_type == 0x0201:
+                if len(chunk) < 20:
+                    pos += chunk_size
+                    continue
+                type_id = chunk[8]
+                type_flags = chunk[9]
+                entry_count = int.from_bytes(chunk[12:16], "little")
+                entries_start = int.from_bytes(chunk[16:20], "little")
+                for entry_index in range(entry_count):
+                    if type_flags & 0x01:
+                        offset_table = header_size + entry_index * 4
+                        if offset_table + 4 > len(chunk):
+                            break
+                        entry_index = int.from_bytes(chunk[offset_table:offset_table + 2], "little")
+                        entry_offset = int.from_bytes(chunk[offset_table + 2:offset_table + 4], "little") * 4
+                    elif type_flags & 0x02:
+                        offset_table = header_size + entry_index * 2
+                        if offset_table + 2 > len(chunk):
+                            break
+                        entry_offset = int.from_bytes(chunk[offset_table:offset_table + 2], "little") * 4
+                        if entry_offset == 0xFFFF * 4:
+                            continue
+                    else:
+                        offset_table = header_size + entry_index * 4
+                        if offset_table + 4 > len(chunk):
+                            break
+                        entry_offset = int.from_bytes(chunk[offset_table:offset_table + 4], "little")
+                    if entry_offset == 0xFFFFFFFF:
+                        continue
+                    entry_pos = entries_start + entry_offset
+                    if entry_pos + 16 > len(chunk):
+                        continue
+                    entry_size = int.from_bytes(chunk[entry_pos:entry_pos + 2], "little")
+                    if entry_size < 8 or entry_pos + entry_size > len(chunk):
+                        continue
+                    data_type = chunk[entry_pos + 11]
+                    data = int.from_bytes(chunk[entry_pos + 12:entry_pos + 16], "little")
+                    if data_type == 0x03:
+                        value = _string(global_strings, data)
+                        if value:
+                            resources[(package_id << 24) | (type_id << 16) | entry_index] = value
+            pos += chunk_size
+    return resources
+
+
+def _parse_binary_axml(
+    data: bytes,
+    resources: dict[int, str] | None = None,
+) -> ET.Element:
     if len(data) < 8 or int.from_bytes(data[0:2], "little") != 0x0003:
         raise APKInspectionError("unsupported AndroidManifest.xml format")
     file_size = int.from_bytes(data[4:8], "little")
@@ -215,7 +315,7 @@ def _parse_binary_axml(data: bytes) -> ET.Element:
                 namespace = _string(strings, namespace_index) if namespace_index >= 0 else None
                 if namespace:
                     attr_name = f"{{{namespace}}}{attr_name}"
-                value = _typed_value(attr, strings)
+                value = _typed_value(attr, strings, resources)
                 element.set(attr_name, value or "")
             if stack:
                 stack[-1].append(element)
@@ -233,9 +333,12 @@ def _parse_binary_axml(data: bytes) -> ET.Element:
     return root
 
 
-def _parse_manifest(data: bytes) -> ET.Element:
+def _parse_manifest(
+    data: bytes,
+    resources: dict[int, str] | None = None,
+) -> ET.Element:
     if data.startswith(b"\x03\x00"):
-        return _parse_binary_axml(data)
+        return _parse_binary_axml(data, resources)
     return _safe_xml(data)
 
 
@@ -352,7 +455,16 @@ def inspect_apk(
             manifest_data = archive.read(manifest_info)
         except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
             raise APKInspectionError("AndroidManifest.xml could not be safely decompressed") from exc
-        root = _parse_manifest(manifest_data)
+        resources: dict[int, str] = {}
+        try:
+            resource_info = next(info for info in infos if info.filename == "resources.arsc")
+            resource_data = archive.read(resource_info)
+            resources = _parse_resource_table(resource_data)
+        except StopIteration:
+            pass
+        except (OSError, zipfile.BadZipFile, RuntimeError):
+            resources = {}
+        root = _parse_manifest(manifest_data, resources)
         if root.tag != "manifest":
             raise APKInspectionError("AndroidManifest.xml root element is not manifest")
         package_name = root.attrib.get("package", "")
