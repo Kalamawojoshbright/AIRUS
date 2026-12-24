@@ -130,6 +130,25 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(reply["external_contact"], "none")
         self.assertIn(reply["mode"], {"real_ai", "scripted_fallback", "safety_guard"})
 
+    def test_decoy_end_closes_session_and_prevents_followup(self):
+        status, started = self.request("/api/decoy/start", {})
+        self.assertEqual(status, 200)
+        session_id = started["session_id"]
+        self.assertIn(session_id, server._decoy_sessions)
+
+        status, ended = self.request("/api/decoy/end", {"session_id": session_id})
+        self.assertEqual(status, 200)
+        self.assertTrue(ended["ended"])
+        self.assertEqual(ended["external_contact"], "none")
+        self.assertNotIn(session_id, server._decoy_sessions)
+
+        status, error = self.request(
+            "/api/decoy/reply",
+            {"session_id": session_id, "message": "Hello again"},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("session not found", error["error"])
+
     def test_scam_dna_v2_comparison_is_available(self):
         status, result = self.request(
             "/api/scam-dna/compare",
