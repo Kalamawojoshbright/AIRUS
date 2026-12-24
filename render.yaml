@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: airus-trap-engine
+    runtime: python
+    plan: free
+    buildCommand: python -m compileall -q .
+    startCommand: AIRUS_HOST=0.0.0.0 AIRUS_PORT=$PORT python server.py
+    healthCheckPath: /api/health
+    envVars:
+      - key: AIRUS_AI_PROVIDER
+        value: none
+      - key: AIRUS_DATA_DIR
+        value: /tmp/airus-data
