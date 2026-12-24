@@ -193,25 +193,42 @@ function decoyReply(text) {
   ];
   return { tactic: tactic, reply: replies[decoyTurn++ % replies.length] };
 }
-$("#decoy-form").addEventListener("submit", (event) => {
+let activeTrapSessionId = null;
+$("#decoy-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const input = $("#decoy-input");
   const value = input.value.trim();
   if (!value) return;
-  const result = decoyReply(value);
+  let result = null;
+  let modeLabel = "SCRIPTED BROWSER FALLBACK";
+  if (activeTrapSessionId) {
+    try {
+      const response = await fetch("/api/decoy/reply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: activeTrapSessionId, message: value })
+      });
+      if (!response.ok) throw new Error("backend session unavailable");
+      result = await response.json();
+      modeLabel = "BACKEND DECOY · " + String(result.mode || "SCRIPTED").toUpperCase();
+    } catch (_error) {
+      activeTrapSessionId = null;
+    }
+  }
+  if (!result) result = decoyReply(value);
   const userBubble = document.createElement("div");
   userBubble.className = "chat-bubble simulated";
   const userLabel = document.createElement("span");
-  userLabel.textContent = "TESTER INPUT · LOCAL SIMULATION";
+  userLabel.textContent = "SIMULATED SENDER INPUT";
   userBubble.append(userLabel, document.createTextNode(value));
   const replyBubble = document.createElement("div");
   replyBubble.className = "chat-bubble airus";
   const replyLabel = document.createElement("span");
-  replyLabel.textContent = "AIRUS DECOY · SCRIPTED BROWSER RESPONSE";
+  replyLabel.textContent = "AIRUS DECOY · " + modeLabel;
   replyBubble.append(replyLabel, document.createTextNode(result.reply));
   $("#conversation").append(userBubble, replyBubble);
   $("#conversation").scrollTop = $("#conversation").scrollHeight;
-  setText("#decoy-tactic", "Recognized tactic: " + result.tactic.replaceAll("_", " ") + " · scripted local demo");
+  setText("#decoy-tactic", "Recognized tactic: " + String(result.tactic || "unclassified").replaceAll("_", " ") + " · " + modeLabel.toLowerCase());
   input.value = "";
 });
 
@@ -266,34 +283,62 @@ $("#trap-scan-form").addEventListener("submit", async (event) => {
   $("#trap-hunt-status").textContent = "Checking message patterns and preparing an isolated decoy simulation…";
   $("#trap-timeline").replaceChildren();
   try {
-    const analysis = await analyzeMessage(message);
+    let backend = null;
+    try {
+      const response = await fetch("/api/trap/engage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message })
+      });
+      if (response.ok) backend = await response.json();
+    } catch (_error) {
+      backend = null;
+    }
+    const analysis = backend ? {
+      classification: backend.classification,
+      findings: backend.findings,
+      urls: backend.urls,
+      scam_dna: backend.scam_dna
+    } : await analyzeMessage(message);
+    activeTrapSessionId = backend ? backend.session_id : null;
     const risk = trapRiskScore(analysis);
-    const sequence = createTrapSequence(analysis.scam_dna.features);
+    const features = analysis.scam_dna.features;
+    const sequence = backend ? [
+      ["BACKEND DECOY SESSION OPENED", "A controlled session is active. No real phone, account or contact is accessed."],
+      ["FIRST DECOY RESPONSE", backend.decoy.reply],
+      ["SCAM INDICATORS", features.length ? featureNames(features) : "No configured indicators matched."],
+      ["LOCAL INTELLIGENCE MATCH", backend.threat_intelligence.comparison.result + " · " + Math.round((backend.threat_intelligence.comparison.similarity || 0) * 100) + "% similarity"],
+      ["SESSION READY", "Enter the next simulated sender message in the conversation above to continue the decoy session."]
+    ] : createTrapSequence(features);
     setText("#trap-risk-score", risk.score + "/100");
     setText("#trap-risk-level", risk.level);
     setText("#trap-indicator-count", analysis.findings.length);
     setText("#trap-event-count", sequence.length);
     renderTrapFindings(analysis);
     sequence.forEach((step) => appendTrapTimeline(step[0], step[1]));
-    $("#trap-hunt-status").textContent = "SCAN COMPLETE · DECOY SIMULATION COMPLETE · NO OUTBOUND CONTACT";
+    $("#trap-hunt-status").textContent = backend
+      ? "BACKEND ENGAGEMENT ACTIVE · NO OUTBOUND CONTACT"
+      : "BROWSER-ONLY FALLBACK · NO BACKEND SESSION";
     latestTrapReport = {
       report_version: 1,
       created_at: new Date().toISOString(),
-      mode: "local_rules_and_scripted_simulation",
+      mode: backend ? "backend_decoy_session" : "local_rules_and_scripted_simulation",
+      session_id: backend ? backend.session_id : null,
       message_sha256: await sha256(message),
       original_message_stored: false,
       risk_score: risk.score,
       risk_level: risk.level,
       classification: analysis.classification,
-      indicators: analysis.scam_dna.features,
+      indicators: features,
       findings: analysis.findings,
       scam_dna_sha256: analysis.scam_dna.sha256,
+      threat_intelligence: backend ? backend.threat_intelligence : "browser_fallback_no_backend",
       simulated_events: sequence,
       limitations: [
-        "This is a local browser prototype, not a live honeypot connection.",
-        "The score is an unvalidated heuristic, not a probability of fraud.",
+        "The risk score is an unvalidated heuristic, not a probability of fraud.",
         "No sender identity, location, account ownership or guilt is established.",
-        "No messages are sent and no third-party device or account is accessed."
+        "No message is sent to a third party and no external device or account is accessed.",
+        backend ? "Backend session content is held in server memory until ended or expired." : "This run used the browser-only fallback, not the backend."
       ]
     };
     $("#trap-export-button").disabled = false;
