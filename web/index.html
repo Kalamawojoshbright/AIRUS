@@ -24,7 +24,7 @@
         <div>
           <p class="eyebrow">YOUR DIGITAL BODYGUARD</p>
           <h1>Think before they<br><span>make you act.</span></h1>
-          <p class="hero-copy">A clear second opinion for suspicious messages, links, and payment pressure.</p>
+          <p class="hero-copy">A clear second opinion for suspicious messages, links, APK files, and payment pressure.</p>
         </div>
         <div class="hero-badge" aria-label="Protection mode: local demo">
           <span class="shield-icon">✓</span>
@@ -38,6 +38,8 @@
         <a class="pillar" href="#scam-dna"><span>03</span> PREDICT <i>FOUNDATION</i></a>
         <a class="pillar" href="#evidence"><span>04</span> PROSECUTE</a>
         <a class="pillar" href="#immunity"><span>05</span> IMMUNITY <i>SIMULATION</i></a>
+        <a class="pillar" href="#link-guard"><span>06</span> LINK GUARD</a>
+        <a class="pillar" href="#threat-radar"><span>07</span> THREAT RADAR <i>SAMPLE DATA</i></a>
       </nav>
 
       <section class="workspace-grid">
@@ -147,6 +149,41 @@
         <div id="apk-report" class="apk-report empty-state">Choose an APK or explicitly labeled synthetic fixture to start static inspection.</div>
         <button id="apk-download" class="secondary-button" type="button" disabled>Download inspection report</button>
         <p class="disclaimer">APK bytes are processed in memory and discarded after analysis. The sample is synthetic and not installable. No device-wide or real-time protection is provided.</p>
+      </section>
+
+
+      <section class="panel link-guard-panel" id="link-guard">
+        <div class="section-heading">
+          <div><p class="eyebrow">URL INTELLIGENCE</p><h2>Link Guard</h2></div>
+          <span class="tag">NO LINK IS OPENED</span>
+        </div>
+        <p class="muted">Inspect a pasted URL for suspicious structure, impersonation wording, unsafe transport and deceptive address patterns. AIRUS never visits the address.</p>
+        <form id="link-form" class="link-form">
+          <label for="link-input">Paste a link to inspect</label>
+          <input id="link-input" type="text" inputmode="url" maxlength="2048" placeholder="https://example.com/account/verify" autocomplete="off" spellcheck="false" required>
+          <button id="link-check-button" class="primary-button" type="submit">Inspect link →</button>
+        </form>
+        <div id="link-result" class="link-result empty-state" aria-live="polite">Waiting for a URL. The check is local and structural; it does not query domain reputation.</div>
+      </section>
+
+      <section class="panel threat-radar-panel" id="threat-radar">
+        <div class="section-heading">
+          <div><p class="eyebrow">PREDICT · THREAT PATTERN RADAR</p><h2>Uganda threat radar</h2></div>
+          <span class="tag amber-tag">ILLUSTRATIVE DATASET</span>
+        </div>
+        <p class="muted">Explore how AIRUS could summarize patterns by district. These numbers are fictional demonstration data, not police reports, live incidents, or measured district crime rates.</p>
+        <div class="radar-controls">
+          <label for="district-select">Select demonstration district</label>
+          <select id="district-select">
+            <option value="Kamuli">Kamuli</option>
+            <option value="Jinja">Jinja</option>
+            <option value="Mbale">Mbale</option>
+            <option value="Kampala">Kampala</option>
+          </select>
+        </div>
+        <div class="radar-summary" id="radar-summary" aria-live="polite"></div>
+        <div class="radar-bars" id="radar-bars"></div>
+        <p class="disclaimer">PREDICT is currently a visualization prototype. It does not forecast real future attacks or collect reports from these districts.</p>
       </section>
 
       <section class="panel evidence-panel" id="evidence">
