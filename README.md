@@ -27,9 +27,11 @@ address and port.
   AI inference. Rule and AI findings are returned separately.
 - **Trap:** `POST /api/trap/engage` analyses an incoming message, compares its
   pattern against local Immunity signatures, starts a contextual Decoy session,
-  and returns a safe first reply. Follow-up messages use `/api/decoy/reply`.
-  Sessions stay in memory for up to 30 minutes; no sender is contacted and no
-  real account/device is accessed. This is an intake API, not an SMS/WhatsApp
+  and returns a safe first reply. Follow-up messages use `/api/decoy/reply`,
+  add newly detected indicators to the session report, and can be closed with
+  `/api/decoy/end`. Expired sessions are pruned before new requests; active
+  sessions are held in memory for up to 30 minutes. No sender is contacted and
+  no real account/device is accessed. This is an intake API, not an SMS/WhatsApp
   connector: a separately authorized provider integration must deliver messages.
 - **Fallback:** clearly labeled scripted replies are used only when AI is
   unavailable or the request triggers a local safety guard.
