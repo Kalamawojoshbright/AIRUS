@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import threading
 import time
 from urllib.parse import urlsplit
 
@@ -47,6 +48,7 @@ RATE_WINDOW_SECONDS = 60
 RATE_LIMIT = 60
 _requests: dict[str, deque[float]] = defaultdict(deque)
 _decoy_sessions: dict[str, dict[str, object]] = {}
+_decoy_sessions_lock = threading.RLock()
 _session_id_re = re.compile(r"[A-Za-z0-9_-]{16,128}")
 _inference = None
 _immunity_store = None
@@ -57,13 +59,14 @@ DECOY_SESSION_TTL_SECONDS = 1_800
 def _prune_decoy_sessions() -> None:
     """Remove expired in-memory decoy sessions before enforcing the session cap."""
     now = time.monotonic()
-    expired = [
-        session_id
-        for session_id, session in _decoy_sessions.items()
-        if now - float(session.get("created", 0)) > DECOY_SESSION_TTL_SECONDS
-    ]
-    for session_id in expired:
-        _decoy_sessions.pop(session_id, None)
+    with _decoy_sessions_lock:
+        expired = [
+            session_id
+            for session_id, session in _decoy_sessions.items()
+            if now - float(session.get("created", 0)) > DECOY_SESSION_TTL_SECONDS
+        ]
+        for session_id in expired:
+            _decoy_sessions.pop(session_id, None)
 
 
 
@@ -240,19 +243,20 @@ class AirusHandler(BaseHTTPRequestHandler):
                 comparison = store.compare(extracted["features"])
                 if comparison["result"] == "new_or_unknown" and extracted["features"]:
                     store.add_unverified_report(extracted["features"], extracted["category"])
-                if len(_decoy_sessions) >= 100:
-                    raise ValueError("too many active demo sessions")
-                session_id = secrets.token_urlsafe(24)
                 first_reply = decoy_reply_ai(message, [], get_inference())
                 history = [
                     {"role": "user", "content": message},
                     {"role": "assistant", "content": str(first_reply["reply"])},
                 ]
-                _decoy_sessions[session_id] = {
-                    "created": time.monotonic(),
-                    "history": history[-10:],
-                    "personality": "cautious_verification",
-                }
+                with _decoy_sessions_lock:
+                    if len(_decoy_sessions) >= 100:
+                        raise ValueError("too many active demo sessions")
+                    session_id = secrets.token_urlsafe(24)
+                    _decoy_sessions[session_id] = {
+                        "created": time.monotonic(),
+                        "history": history[-10:],
+                        "personality": "cautious_verification",
+                    }
                 self._send_json(
                     200,
                     {
@@ -273,14 +277,15 @@ class AirusHandler(BaseHTTPRequestHandler):
                     },
                 )
             elif path == "/api/decoy/start":
-                if len(_decoy_sessions) >= 100:
-                    raise ValueError("too many active demo sessions")
-                session_id = secrets.token_urlsafe(24)
-                _decoy_sessions[session_id] = {
-                    "created": time.monotonic(),
-                    "history": [],
-                    "personality": "cautious_verification",
-                }
+                with _decoy_sessions_lock:
+                    if len(_decoy_sessions) >= 100:
+                        raise ValueError("too many active demo sessions")
+                    session_id = secrets.token_urlsafe(24)
+                    _decoy_sessions[session_id] = {
+                        "created": time.monotonic(),
+                        "history": [],
+                        "personality": "cautious_verification",
+                    }
                 self._send_json(
                     200,
                     {
@@ -294,14 +299,16 @@ class AirusHandler(BaseHTTPRequestHandler):
                 session_id = payload.get("session_id")
                 if not isinstance(session_id, str) or not _session_id_re.fullmatch(session_id):
                     raise ValueError("valid session_id is required")
-                session = _decoy_sessions.get(session_id)
-                if session is None:
-                    raise ValueError("decoy session not found")
-                if time.monotonic() - float(session["created"]) > 1_800:
-                    del _decoy_sessions[session_id]
-                    raise ValueError("decoy session expired")
+                with _decoy_sessions_lock:
+                    session = _decoy_sessions.get(session_id)
+                    if session is None:
+                        raise ValueError("decoy session not found")
+                    if time.monotonic() - float(session["created"]) > DECOY_SESSION_TTL_SECONDS:
+                        del _decoy_sessions[session_id]
+                        raise ValueError("decoy session expired")
+                    session_created = session["created"]
+                    history = list(session["history"])
                 message = payload.get("message")
-                history = session["history"]
                 result = decoy_reply_ai(message, history, get_inference())
                 analysis = analyze_message(message)
                 extracted = extract_features(message)
@@ -320,17 +327,22 @@ class AirusHandler(BaseHTTPRequestHandler):
                     "source": "local_synthetic_fixtures_and_user_reports",
                     "authorship_claim": "pattern similarity does not establish common authorship",
                 }
-                history.append({"role": "user", "content": str(message)})
-                history.append({"role": "assistant", "content": str(result["reply"])})
-                session["history"] = history[-10:]
+                with _decoy_sessions_lock:
+                    current_session = _decoy_sessions.get(session_id)
+                    if current_session is None or current_session.get("created") != session_created:
+                        raise ValueError("decoy session ended during this request")
+                    history.append({"role": "user", "content": str(message)})
+                    history.append({"role": "assistant", "content": str(result["reply"])})
+                    current_session["history"] = history[-10:]
+                    if result.get("end_session"):
+                        del _decoy_sessions[session_id]
                 result["session_id"] = session_id
-                if result.get("end_session"):
-                    del _decoy_sessions[session_id]
                 self._send_json(200, result)
             elif path == "/api/decoy/end":
                 session_id = payload.get("session_id")
                 if isinstance(session_id, str):
-                    _decoy_sessions.pop(session_id, None)
+                    with _decoy_sessions_lock:
+                        _decoy_sessions.pop(session_id, None)
                 self._send_json(200, {"ended": True, "external_contact": "none"})
             elif path == "/api/scam-dna/compare":
                 left_features = payload.get("left_features")
