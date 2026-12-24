@@ -1,17 +1,27 @@
+/* AIRUS GitHub Pages edition: browser-only prototype. No backend or external service calls. */
+"use strict";
+
+const $ = (selector) => document.querySelector(selector);
 const samples = {
   scam: "URGENT: Your Mobile Money account is blocked. Send your verification code immediately to restore access.",
   benign: "See you at the library after class. I'll bring the book."
 };
-
-const messageInput = document.querySelector("#message-input");
-const analyzeButton = document.querySelector("#analyze-button");
-const resultBox = document.querySelector("#analysis-result");
-const exportButton = document.querySelector("#export-button");
-const evidenceStatus = document.querySelector("#evidence-status");
-const charCount = document.querySelector("#char-count");
+const featureRules = [
+  ["credential_request", /\b(?:pin|otp|one[- ]time password|verification code|password)\b/i, "Requests a PIN, OTP, password, or verification code."],
+  ["urgent_action", /\b(?:urgent|immediately|within\s+\d+\s*(?:minutes?|hours?)|act now|account.*(?:blocked|suspended))\b/i, "Uses urgency or a threat of account restriction."],
+  ["payment_action", /\b(?:send|pay|transfer|deposit|cash out|refund)\b.{0,60}\b(?:money|cash|shillings|mobile money|fee|account)\b/i, "Pressures the reader to make or redirect a payment."],
+  ["impersonation_claim", /\b(?:mobile money|mtn|airtel money|bank|customer care|support team)\b/i, "Claims an association with a financial or support service."]
+];
+const shorteners = new Set(["bit.ly", "tinyurl.com", "t.co", "shorturl.at"]);
 let latestAnalysis = null;
-let decoySessionId = null;
+let latestApkReport = null;
+let lastFeatures = [];
+let decoyTurn = 0;
 
+function setText(selector, value) {
+  const element = $(selector);
+  if (element) element.textContent = String(value);
+}
 function showError(container, message) {
   container.className = "result-box review";
   container.replaceChildren();
@@ -20,231 +30,112 @@ function showError(container, message) {
   icon.textContent = "!";
   const content = document.createElement("div");
   const title = document.createElement("strong");
-  title.textContent = "Could not complete the request";
+  title.textContent = "Could not complete the check";
   const detail = document.createElement("p");
   detail.textContent = message;
   content.append(title, detail);
   container.append(icon, content);
 }
-
+async function sha256(value) {
+  const bytes = value instanceof Uint8Array ? value : new TextEncoder().encode(String(value));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest)).map((part) => part.toString(16).padStart(2, "0")).join("");
+}
+function inspectUrls(text) {
+  const matches = text.match(/https?:\/\/[^\s<>'"]+/gi) || [];
+  return matches.map((raw) => {
+    const candidate = raw.replace(/[.,;:!?)}\]]+$/, "");
+    let host = "";
+    let suspicious = true;
+    try {
+      const url = new URL(candidate);
+      host = url.hostname.toLowerCase();
+      suspicious = url.protocol !== "https:" || !host || shorteners.has(host) || url.username.length > 0 || url.password.length > 0;
+    } catch (_error) {}
+    return { url: candidate, host, suspicious_indicators: suspicious };
+  });
+}
+async function analyzeMessage(message) {
+  if (typeof message !== "string" || !message.trim()) throw new Error("Enter a message first.");
+  if (message.length > 5000) throw new Error("Message must be 5,000 characters or fewer.");
+  const findings = [];
+  for (const rule of featureRules) {
+    if (rule[1].test(message)) findings.push({ code: rule[0], explanation: rule[2] });
+  }
+  const urls = inspectUrls(message);
+  if (urls.some((item) => item.suspicious_indicators)) {
+    findings.push({ code: "suspicious_url", explanation: "Contains a non-HTTPS, shortened, or malformed link indicator. AIRUS did not open the link." });
+  }
+  const features = Array.from(new Set(findings.map((item) => item.code))).sort();
+  const classification = features.length >= 2 ? "suspicious" : features.length ? "needs_review" : "no_rule_match";
+  const canonical = JSON.stringify({ version: 1, features: features });
+  const digest = await sha256(canonical);
+  return {
+    classification: classification,
+    analysis_type: "deterministic_rules_in_browser",
+    rule_set: "airus-browser-rules-v1",
+    findings: findings,
+    urls: urls,
+    scam_dna: { version: 1, features: features, sha256: digest, serialized_bytes: new TextEncoder().encode(canonical).length, contains_message_content: false },
+    caveat: "Heuristic demonstration only. No external AI, reputation lookup, or live threat feed is connected."
+  };
+}
 function renderAnalysis(result) {
-  const ruleResult = result.rule_analysis || result;
-  const aiResult = result.ai_analysis;
   const labels = {
     suspicious: ["Multiple warning signs", "Treat this message cautiously and verify through an official channel."],
-    needs_review: ["One warning sign found", "A single indicator is not proof. Verify the request independently."],
-    no_rule_match: ["No rule match", "This prototype found no listed warning signs. That does not prove the message is safe."]
+    needs_review: ["A warning sign was found", "One indicator is not proof of fraud. Verify independently."],
+    no_rule_match: ["No listed warning signs found", "This does not prove the message is safe."]
   };
-  const combined = result.combined_assessment?.classification || result.classification;
-  const [titleText, summaryText] = labels[combined] || labels.no_rule_match;
-  resultBox.className = `result-box ${combined === "suspicious" ? "suspicious" : combined === "needs_review" || combined === "rule_ai_disagreement" ? "review" : ""}`;
-  resultBox.replaceChildren();
+  const pair = labels[result.classification] || labels.no_rule_match;
+  const box = $("#analysis-result");
+  box.className = "result-box " + (result.classification === "suspicious" ? "suspicious" : result.classification === "needs_review" ? "review" : "");
+  box.replaceChildren();
   const icon = document.createElement("span");
   icon.className = "result-icon";
   icon.textContent = result.classification === "suspicious" ? "!" : result.classification === "needs_review" ? "?" : "✓";
   const content = document.createElement("div");
   const title = document.createElement("strong");
-  title.textContent = titleText;
+  title.textContent = pair[0];
   const summary = document.createElement("p");
-  summary.textContent = summaryText;
+  summary.textContent = pair[1];
   content.append(title, summary);
-
-  if (ruleResult.findings.length) {
+  if (result.findings.length) {
     const list = document.createElement("ul");
     list.className = "findings";
-    for (const finding of ruleResult.findings) {
+    result.findings.forEach((finding) => {
       const item = document.createElement("li");
-      item.textContent = `Rule: ${finding.explanation}`;
+      item.textContent = finding.explanation;
       list.append(item);
-    }
+    });
     content.append(list);
-  }
-  if (aiResult && aiResult.status === "available") {
-    const aiList = document.createElement("ul");
-    aiList.className = "findings";
-    if (aiResult.findings.length) {
-      aiResult.findings.forEach((finding) => {
-        const item = document.createElement("li");
-        item.textContent = `AI: ${finding.explanation}`;
-        aiList.append(item);
-      });
-    } else {
-      const item = document.createElement("li");
-      item.textContent = `AI: ${aiResult.classification} · ${aiResult.caveat || "No external verification"}`;
-      aiList.append(item);
-    }
-    content.append(aiList);
-  } else if (aiResult) {
-    const aiStatus = document.createElement("p");
-    aiStatus.className = "result-meta";
-    aiStatus.textContent = aiResult.status === "error"
-      ? `AI: unavailable (${aiResult.reason || "provider error"}) · rules remain active`
-      : "AI: not configured · rules remain active";
-    content.append(aiStatus);
   }
   const meta = document.createElement("p");
   meta.className = "result-meta";
-  meta.textContent = "RULE FINDINGS · INDEPENDENT AI FINDINGS · NO AUTOMATIC EXTERNAL VERIFICATION";
+  meta.textContent = "LOCAL RULES ONLY · NO AI INFERENCE · NO LINK OPENED";
   content.append(meta);
-  resultBox.append(icon, content);
-
-  const dna = ruleResult.scam_dna;
-  document.querySelector("#dna-content").className = "dna-empty";
-  document.querySelector("#dna-content").textContent = dna.features.length
-    ? `SHA-256 · ${dna.sha256}`
-    : "No pattern features were detected, so the signature contains no feature labels.";
-  document.querySelector("#dna-size").textContent = `${dna.serialized_bytes} bytes`;
+  box.append(icon, content);
+  setText("#dna-content", result.scam_dna.features.length ? "SHA-256 · " + result.scam_dna.sha256 : "No pattern features detected.");
+  $("#dna-content").className = "dna-empty";
+  setText("#dna-size", result.scam_dna.serialized_bytes + " bytes");
   latestAnalysis = result;
-  exportButton.disabled = false;
-  evidenceStatus.textContent = "Report generation is ready. The server does not retain the report.";
+  lastFeatures = result.scam_dna.features;
+  $("#export-button").disabled = false;
+  setText("#evidence-status", "Report is ready to download. It contains the original message; review it before sharing.");
 }
-
-async function postJson(path, data) {
-  const response = await fetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data)
-  });
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error || `Request failed (${response.status})`);
-  return payload;
-}
-
-async function startDecoySession() {
-  try {
-    const result = await postJson("/api/decoy/start", {});
-    decoySessionId = result.session_id;
-  } catch (_error) {
-    decoySessionId = null;
-  }
-}
-
-analyzeButton.addEventListener("click", async () => {
-  analyzeButton.disabled = true;
-  analyzeButton.textContent = "Checking…";
-  try {
-    const result = await postJson("/api/analyze", { message: messageInput.value });
-    renderAnalysis(result);
-  } catch (error) {
-    showError(resultBox, error.message);
-  } finally {
-    analyzeButton.disabled = false;
-    analyzeButton.innerHTML = 'Analyze message <span aria-hidden="true">→</span>';
-  }
-});
-
-messageInput.addEventListener("input", () => {
-  charCount.textContent = `${messageInput.value.length} / 5000`;
-});
-
-for (const button of document.querySelectorAll("[data-sample]")) {
-  button.addEventListener("click", () => {
-    messageInput.value = samples[button.dataset.sample];
-    messageInput.dispatchEvent(new Event("input"));
-    messageInput.focus();
-  });
-}
-
-document.querySelector("#decoy-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const input = document.querySelector("#decoy-input");
-  const button = event.currentTarget.querySelector("button");
-  button.disabled = true;
-  try {
-    if (!decoySessionId) await startDecoySession();
-    if (!decoySessionId) throw new Error("Could not start a local decoy session");
-    const result = await postJson("/api/decoy/reply", {
-      session_id: decoySessionId,
-      message: input.value,
-    });
-    const userBubble = document.createElement("div");
-    userBubble.className = "chat-bubble simulated";
-    const userLabel = document.createElement("span");
-    userLabel.textContent = "TESTER INPUT · LOCAL SIMULATION";
-    userBubble.append(userLabel, document.createTextNode(input.value));
-    const replyBubble = document.createElement("div");
-    replyBubble.className = "chat-bubble airus";
-    const replyLabel = document.createElement("span");
-    replyLabel.textContent = result.mode === "real_ai"
-      ? `AIRUS DECOY · AI · ${result.model}`
-      : result.mode === "safety_guard"
-        ? "AIRUS DECOY · LOCAL SAFETY GUARD"
-        : "AIRUS DECOY · SCRIPTED FALLBACK";
-    replyBubble.append(replyLabel, document.createTextNode(result.reply));
-    document.querySelector("#conversation").append(userBubble, replyBubble);
-    document.querySelector("#conversation").scrollTop = document.querySelector("#conversation").scrollHeight;
-    const modeLabel = result.mode === "real_ai"
-      ? `${result.provider} · ${result.model}`
-      : result.mode === "safety_guard"
-        ? "local safety guard"
-        : "scripted fallback · AI unavailable";
-    document.querySelector("#decoy-tactic").textContent = `Recognized tactic: ${result.tactic.replaceAll("_", " ")} · ${modeLabel}`;
-    if (result.end_session) decoySessionId = null;
-    input.value = "";
-  } catch (error) {
-    document.querySelector("#decoy-tactic").textContent = error.message;
-  } finally {
-    button.disabled = false;
-  }
-});
-
-exportButton.addEventListener("click", async () => {
-  exportButton.disabled = true;
-  try {
-    const report = await postJson("/api/evidence", { message: messageInput.value });
-    const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `airus-incident-${report.created_at.replaceAll(":", "-")}.json`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1_000);
-    evidenceStatus.textContent = "Report downloaded. It includes the original message; review before sharing.";
-  } catch (error) {
-    evidenceStatus.textContent = `Report not generated: ${error.message}`;
-  } finally {
-    exportButton.disabled = !latestAnalysis;
-  }
-});
-
-document.querySelector("#theme-toggle").addEventListener("click", () => {
-  document.body.classList.toggle("light");
-});
-
-document.querySelectorAll(".pillar").forEach((pillar) => {
-  pillar.addEventListener("click", () => {
-    document.querySelectorAll(".pillar").forEach((item) => item.classList.remove("active"));
-    pillar.classList.add("active");
-  });
-});
-
-fetch("/api/health")
-  .then((response) => response.json())
-  .then((health) => {
-    const mode = document.querySelector("#analysis-mode");
-    if (mode) {
-      mode.textContent = health.ai_status === "configured"
-        ? `RULES + AI · ${health.ai_provider}`.toUpperCase().slice(0, 32)
-        : "RULES + AI READY · NOT CONFIGURED";
-    }
-  })
-  .catch(() => {});
-
-startDecoySession();
-
-const immunityForm = document.querySelector("#immunity-form");
-const immunityInput = document.querySelector("#immunity-input");
-const immunityResult = document.querySelector("#immunity-result");
-
-function addImmunityLine(container, label, value) {
-  const paragraph = document.createElement("p");
+function addLine(container, label, value) {
+  const p = document.createElement("p");
   const strong = document.createElement("strong");
-  strong.textContent = `${label}: `;
-  paragraph.append(strong, document.createTextNode(String(value)));
-  container.append(paragraph);
+  strong.textContent = label + ": ";
+  p.append(strong, document.createTextNode(String(value)));
+  container.append(p);
 }
-
 function featureNames(features) {
   const labels = {
+    credential_request: "Credential request",
+    urgent_action: "Urgency / pressure",
+    payment_action: "Payment pressure",
+    impersonation_claim: "Financial-service impersonation",
+    suspicious_url: "Suspicious URL indicator",
     urgency_pressure: "Urgency / pressure",
     financial_impersonation: "Financial impersonation",
     payment_manipulation: "Payment manipulation",
@@ -256,224 +147,322 @@ function featureNames(features) {
     threat_coercion: "Threat / coercion",
     userinfo_link: "URL embeds user information"
   };
-  return features.length ? features.map((feature) => labels[feature] || feature).join(", ") : "None";
+  return features.length ? features.map((item) => labels[item] || item).join(", ") : "None";
 }
 
-async function refreshImmunityOverview() {
-  try {
-    const response = await fetch("/api/immunity/overview");
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Could not load local intelligence");
-    const stats = data.stats;
-    document.querySelector("#stat-signatures").textContent = stats.total_signatures;
-    document.querySelector("#stat-verified").textContent = stats.verified_signatures;
-    document.querySelector("#stat-reports").textContent = stats.unverified_reports;
-    document.querySelector("#stat-revoked").textContent = stats.revoked_signatures;
-    document.querySelector("#stat-new").textContent = stats.new_patterns_detected;
-    document.querySelector("#stat-related").textContent = stats.related_patterns_detected;
-    document.querySelector("#stat-sync").textContent = stats.last_sync_status.replaceAll("_", " ").toUpperCase();
-  } catch (error) {
-    immunityResult.textContent = `Local immunity database unavailable: ${error.message}`;
-  }
-}
-
-immunityForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const button = document.querySelector("#immunity-analyze");
+$("#analysis-mode").textContent = "BROWSER RULES · OFFLINE-CAPABLE";
+$("#message-input").addEventListener("input", () => setText("#char-count", $("#message-input").value.length + " / 5000"));
+$("#analyze-button").addEventListener("click", async () => {
+  const button = $("#analyze-button");
   button.disabled = true;
-  immunityResult.textContent = "Extracting structural features and comparing local signatures…";
+  button.textContent = "Checking…";
   try {
-    const result = await postJson("/api/immunity/analyze", { message: immunityInput.value });
-    immunityResult.replaceChildren();
-    const title = document.createElement("strong");
-    title.textContent = `Result · ${result.comparison.result.replaceAll("_", " ")}`;
-    immunityResult.append(title);
-    addImmunityLine(immunityResult, "Initial rule assessment", result.classification);
-    addImmunityLine(immunityResult, "Pattern category", result.pattern.category.replaceAll("_", " "));
-    addImmunityLine(immunityResult, "Scam DNA v3", `${result.scam_dna.signature_id} · ${result.scam_dna.serialized_bytes} bytes`);
-    addImmunityLine(immunityResult, "Similarity", `${(result.comparison.similarity * 100).toFixed(1)}%`);
-    addImmunityLine(immunityResult, "Matching indicators", featureNames(result.comparison.matching_features));
-    addImmunityLine(immunityResult, "Incoming-only indicators", featureNames(result.comparison.incoming_only_features));
-    addImmunityLine(immunityResult, "Known-only indicators", featureNames(result.comparison.signature_only_features));
-    addImmunityLine(immunityResult, "Evidence", featureNames(result.pattern.features));
-    addImmunityLine(immunityResult, "Evolution note", result.threat_evolution.authorship_claim);
-    const disclaimer = document.createElement("p");
-    disclaimer.className = "disclaimer";
-    disclaimer.textContent = "Local synthetic fixtures only. Similarity is not proof of shared authorship or verified real-world intelligence.";
-    immunityResult.append(disclaimer);
-    await refreshImmunityOverview();
+    const result = await analyzeMessage($("#message-input").value);
+    renderAnalysis(result);
   } catch (error) {
-    immunityResult.textContent = `Comparison failed: ${error.message}`;
+    showError($("#analysis-result"), error.message);
   } finally {
     button.disabled = false;
+    button.textContent = "Analyze message →";
   }
 });
-
-document.querySelector("#network-simulate").addEventListener("click", async () => {
-  const button = document.querySelector("#network-simulate");
-  button.disabled = true;
-  immunityResult.textContent = "Running isolated three-node signature exchange…";
-  try {
-    const result = await postJson("/api/immunity/simulate", { message: immunityInput.value });
-    immunityResult.replaceChildren();
-    const title = document.createElement("strong");
-    title.textContent = `SIMULATED NETWORK · ${result.nodes_received}/${result.nodes_total} nodes received signature`;
-    immunityResult.append(title);
-    addImmunityLine(immunityResult, "Exported signature", `${result.shared_signature.signature_id} · ${result.export_bytes} bytes`);
-    for (const node of result.nodes) {
-      addImmunityLine(
-        immunityResult,
-        node.node,
-        `${node.role.replaceAll("_", " ")} · ${node.received ? "received" : "origin"} · ${node.result.result.replaceAll("_", " ")} (${(node.result.similarity * 100).toFixed(1)}%)`
-      );
-    }
-    addImmunityLine(immunityResult, "Structural features shared", featureNames(result.original_features));
-    addImmunityLine(immunityResult, "Raw message shared", "No — feature labels only");
-    const disclaimer = document.createElement("p");
-    disclaimer.className = "disclaimer";
-    disclaimer.textContent = "All nodes and signatures exist only in this local simulation; no external network or real users are involved.";
-    immunityResult.append(disclaimer);
-    await refreshImmunityOverview();
-  } catch (error) {
-    immunityResult.textContent = `Network simulation failed: ${error.message}`;
-  } finally {
-    button.disabled = false;
-  }
-});
-
-refreshImmunityOverview();
-
 document.querySelectorAll("[data-sample]").forEach((button) => {
   button.addEventListener("click", () => {
-    immunityInput.value = samples[button.dataset.sample];
+    const sample = samples[button.dataset.sample];
+    $("#message-input").value = sample;
+    $("#message-input").dispatchEvent(new Event("input"));
+    $("#immunity-input").value = sample;
+    $("#message-input").focus();
   });
 });
 
-let latestApkReport = null;
-const apkInput = document.querySelector("#apk-file");
-const apkProgress = document.querySelector("#apk-progress");
-const apkReport = document.querySelector("#apk-report");
-const apkDownload = document.querySelector("#apk-download");
-
-async function inspectApk(file, sample = false) {
-  if (!file || file.size > 50 * 1024 * 1024) {
-    apkProgress.textContent = "File exceeds the 50 MiB upload limit.";
-    return;
-  }
-  apkProgress.textContent = "Inspecting archive and Android manifest… APK execution is disabled.";
-  apkReport.replaceChildren();
-  try {
-    const response = await fetch("/api/phone-guard/analyze", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/vnd.android.package-archive",
-        "X-APK-Filename": sample ? "airus-synthetic-fixture.apk" : file.name
-      },
-      body: file
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || `Inspection failed (${response.status})`);
-    latestApkReport = result;
-    renderApkReport(result);
-    apkProgress.textContent = result.sample_fixture
-      ? "Synthetic fixture analyzed. This is intentionally fabricated and not installable."
-      : "Static inspection complete. APK was not executed.";
-    apkDownload.disabled = false;
-  } catch (error) {
-    latestApkReport = null;
-    apkDownload.disabled = true;
-    apkReport.textContent = `Inspection failed: ${error.message}`;
-    apkProgress.textContent = "No report generated.";
-  }
+/* TRAP is a safe, scripted decoy conversation. It never contacts anyone. */
+function tacticFor(text) {
+  if (/\b(pin|otp|password|verification code|code)\b/i.test(text)) return "credential_seeking";
+  if (/\b(urgent|now|immediately|blocked|suspended|expire)\b/i.test(text)) return "urgency_pressure";
+  if (/\b(pay|send|transfer|deposit|fee|money)\b/i.test(text)) return "payment_pressure";
+  if (/\b(bank|mtn|airtel|mobile money|customer care|support)\b/i.test(text)) return "impersonation_claim";
+  return "unspecified_scam_tactic";
 }
+function decoyReply(text) {
+  const tactic = tacticFor(text);
+  const replies = [
+    "I will not share a PIN, password or one-time code. I will verify through the official service.",
+    "Please provide the official public contact channel. I will not use a link sent in this chat.",
+    "I do not make urgent payments based on messages. I will check independently first."
+  ];
+  return { tactic: tactic, reply: replies[decoyTurn++ % replies.length] };
+}
+$("#decoy-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const input = $("#decoy-input");
+  const value = input.value.trim();
+  if (!value) return;
+  const result = decoyReply(value);
+  const userBubble = document.createElement("div");
+  userBubble.className = "chat-bubble simulated";
+  const userLabel = document.createElement("span");
+  userLabel.textContent = "TESTER INPUT · LOCAL SIMULATION";
+  userBubble.append(userLabel, document.createTextNode(value));
+  const replyBubble = document.createElement("div");
+  replyBubble.className = "chat-bubble airus";
+  const replyLabel = document.createElement("span");
+  replyLabel.textContent = "AIRUS DECOY · SCRIPTED BROWSER RESPONSE";
+  replyBubble.append(replyLabel, document.createTextNode(result.reply));
+  $("#conversation").append(userBubble, replyBubble);
+  $("#conversation").scrollTop = $("#conversation").scrollHeight;
+  setText("#decoy-tactic", "Recognized tactic: " + result.tactic.replaceAll("_", " ") + " · scripted local demo");
+  input.value = "";
+});
 
+/* PROSECUTE: create an evidence file locally; nothing is uploaded. */
+$("#export-button").addEventListener("click", async () => {
+  if (!latestAnalysis) return;
+  const button = $("#export-button");
+  button.disabled = true;
+  try {
+    const message = $("#message-input").value;
+    const report = {
+      report_version: 1,
+      created_at: new Date().toISOString(),
+      source: "AIRUS_GitHub_Pages_browser_demo",
+      original_message: message,
+      original_message_sha256: await sha256(message),
+      analysis: latestAnalysis,
+      retention: "created_in_browser_downloaded_by_user_not_uploaded",
+      limitations: ["Rule-based prototype only", "No AI provider or live threat-intelligence feed", "This report is not an official police report"]
+    };
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "airus-incident-" + Date.now() + ".json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setText("#evidence-status", "Evidence JSON downloaded. It includes the original message; review it before sharing.");
+  } catch (error) {
+    setText("#evidence-status", "Report could not be generated: " + error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+/* IMMUNITY: local browser-only signatures. The message itself is never stored. */
+const STORAGE_KEY = "airus-pages-patterns-v1";
+const seedPatterns = [
+  ["credential_request", "urgent_action", "impersonation_claim"],
+  ["payment_action", "impersonation_claim"],
+  ["suspicious_url", "urgent_action"]
+];
+function readPatterns() {
+  try {
+    const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    return Array.isArray(value) ? value.filter((entry) => entry && Array.isArray(entry.features)) : [];
+  } catch (_error) { return []; }
+}
+function writePatterns(entries) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(entries.slice(-40))); } catch (_error) {}
+}
+function jaccard(a, b) {
+  const left = new Set(a), right = new Set(b);
+  if (!left.size && !right.size) return 1;
+  if (!left.size || !right.size) return 0;
+  let intersection = 0;
+  left.forEach((item) => { if (right.has(item)) intersection += 1; });
+  return intersection / new Set([...left, ...right]).size;
+}
+function updateImmunityStats() {
+  const entries = readPatterns();
+  setText("#stat-signatures", entries.length + seedPatterns.length);
+  setText("#stat-verified", seedPatterns.length + " fixtures");
+  setText("#stat-reports", entries.length);
+  setText("#stat-revoked", "0");
+  setText("#stat-new", entries.length);
+  setText("#stat-related", entries.filter((entry) => entry.related).length);
+  setText("#stat-sync", "BROWSER ONLY");
+}
+$("#immunity-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $("#immunity-analyze");
+  button.disabled = true;
+  const container = $("#immunity-result");
+  container.textContent = "Comparing pattern labels locally…";
+  try {
+    const analysis = await analyzeMessage($("#immunity-input").value);
+    const features = analysis.scam_dna.features;
+    const known = seedPatterns.concat(readPatterns().map((entry) => entry.features));
+    const matches = known.map((pattern) => ({ features: pattern, similarity: jaccard(features, pattern) })).sort((a, b) => b.similarity - a.similarity);
+    const best = matches[0] || { features: [], similarity: 0 };
+    const entries = readPatterns();
+    let related = best.similarity >= 0.5;
+    if (features.length) entries.push({ features: features, fingerprint: analysis.scam_dna.sha256, created_at: new Date().toISOString(), related: related });
+    writePatterns(entries);
+    container.replaceChildren();
+    const title = document.createElement("strong");
+    title.textContent = "Result · " + (related ? "related pattern found" : "new or unknown pattern");
+    container.append(title);
+    addLine(container, "Rule assessment", analysis.classification);
+    addLine(container, "Pattern signature", analysis.scam_dna.sha256);
+    addLine(container, "Similarity to closest fixture", (best.similarity * 100).toFixed(1) + "%");
+    addLine(container, "Incoming indicators", featureNames(features));
+    addLine(container, "Shared indicators", featureNames(features.filter((item) => best.features.includes(item))));
+    addLine(container, "Message content stored", "No — feature labels and digest only");
+    const note = document.createElement("p");
+    note.className = "disclaimer";
+    note.textContent = "This is a local browser comparison against three synthetic fixtures and this browser's saved patterns. Similarity does not prove common authorship or real-world threat intelligence.";
+    container.append(note);
+    updateImmunityStats();
+  } catch (error) { container.textContent = "Comparison failed: " + error.message; }
+  finally { button.disabled = false; }
+});
+$("#network-simulate").addEventListener("click", async () => {
+  const button = $("#network-simulate");
+  button.disabled = true;
+  const container = $("#immunity-result");
+  try {
+    const analysis = await analyzeMessage($("#immunity-input").value);
+    if (!analysis.scam_dna.features.length) throw new Error("Enter a sample with at least one warning sign first.");
+    const signature = analysis.scam_dna.sha256;
+    container.replaceChildren();
+    const title = document.createElement("strong");
+    title.textContent = "SIMULATED NETWORK · 3 / 3 NODES RECEIVED SIGNATURE";
+    container.append(title);
+    ["KAMULI-EDGE", "BUSOGA-RELAY", "UG-RESEARCH-NODE"].forEach((node, index) => {
+      addLine(container, node, (index === 0 ? "origin" : "simulated peer") + " · signature " + signature.slice(0, 16) + " · received");
+    });
+    addLine(container, "Shared structural indicators", featureNames(analysis.scam_dna.features));
+    addLine(container, "Raw message shared", "No");
+    const note = document.createElement("p");
+    note.className = "disclaimer";
+    note.textContent = "Illustrative simulation only. These are not real servers, devices, districts, or a live network.";
+    container.append(note);
+  } catch (error) { container.textContent = "Simulation could not run: " + error.message; }
+  finally { button.disabled = false; }
+});
+updateImmunityStats();
+
+/* PHONE GUARD: local hash + printable-string triage. Not a full manifest parser. */
+function printableStrings(bytes) {
+  const results = [];
+  let current = "";
+  for (const byte of bytes) {
+    if (byte >= 32 && byte <= 126) current += String.fromCharCode(byte);
+    else {
+      if (current.length >= 5) results.push(current);
+      current = "";
+    }
+  }
+  if (current.length >= 5) results.push(current);
+  return results.join("\n");
+}
+async function inspectApk(file, synthetic) {
+  if (!file || file.size > 50 * 1024 * 1024) throw new Error("APK must be smaller than 50 MiB.");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!synthetic && !(bytes[0] === 0x50 && bytes[1] === 0x4b)) throw new Error("This file does not look like a ZIP-based APK.");
+  const digest = await sha256(bytes);
+  const strings = printableStrings(bytes);
+  const permissionNames = [
+    "READ_SMS","RECEIVE_SMS","SEND_SMS","READ_CONTACTS","RECORD_AUDIO","CAMERA","ACCESS_FINE_LOCATION",
+    "ACCESS_COARSE_LOCATION","READ_PHONE_STATE","CALL_PHONE","READ_CALL_LOG","WRITE_CALL_LOG",
+    "REQUEST_INSTALL_PACKAGES","SYSTEM_ALERT_WINDOW","RECEIVE_BOOT_COMPLETED","POST_NOTIFICATIONS"
+  ];
+  const permissions = permissionNames.filter((name) => strings.includes("android.permission." + name)).map((name) => "android.permission." + name);
+  const urls = (strings.match(/https?:\/\/[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{4,200}/gi) || []).slice(0, 30);
+  const findings = [];
+  if (permissions.some((name) => /READ_SMS|RECEIVE_SMS|SEND_SMS|READ_CONTACTS|RECORD_AUDIO|ACCESS_FINE_LOCATION|READ_CALL_LOG|SYSTEM_ALERT_WINDOW/.test(name))) findings.push("Sensitive permission strings found in readable file data.");
+  if (strings.includes("android.permission.REQUEST_INSTALL_PACKAGES")) findings.push("Package-install request permission string found.");
+  if (!permissions.length) findings.push("No listed permission strings were visible in the scanned printable data. Binary/compressed manifest content may be missed.");
+  return {
+    file: { name: file.name, size_bytes: file.size, sha256: digest },
+    execution: "not_executed",
+    sample_fixture: Boolean(synthetic),
+    inspection_type: "browser_printable_string_triage",
+    permissions_visible_in_strings: permissions,
+    urls_visible_in_strings: urls,
+    findings: findings,
+    limitations: [
+      "This GitHub Pages build does not run the Python APK parser.",
+      "This is limited printable-string triage, not full AndroidManifest.xml decoding.",
+      "Compressed or binary manifest data may not be detected.",
+      "Permission presence is context, not proof of malware.",
+      "The APK was not installed or executed."
+    ]
+  };
+}
 function renderApkReport(report) {
-  apkReport.replaceChildren();
-  apkReport.className = "apk-report";
+  const box = $("#apk-report");
+  box.replaceChildren();
+  box.className = "apk-report";
   const heading = document.createElement("div");
-  heading.className = `apk-risk ${report.risk_assessment.outcome === "HIGH RISK" ? "risk-high" : report.risk_assessment.outcome === "REVIEW REQUIRED" ? "risk-review" : "risk-low"}`;
-  const riskLabel = document.createElement("strong");
-  riskLabel.textContent = `${report.risk_assessment.outcome} · ${report.risk_assessment.score}/100`;
-  heading.append(riskLabel);
+  heading.className = "apk-risk risk-review";
+  const strong = document.createElement("strong");
+  strong.textContent = "LIMITED STATIC TRIAGE · REVIEW REQUIRED";
+  heading.append(strong);
   if (report.sample_fixture) {
     const marker = document.createElement("span");
-    marker.textContent = "SYNTHETIC TEST FIXTURE · NOT INSTALLABLE";
+    marker.textContent = "SYNTHETIC SAMPLE · NOT AN INSTALLABLE APK";
     heading.append(marker);
   }
-  apkReport.append(heading);
-
-  const addSection = (titleText, rows) => {
-    const section = document.createElement("section");
-    section.className = "apk-report-section";
-    const title = document.createElement("h3");
-    title.textContent = titleText;
-    section.append(title);
-    for (const [label, value] of rows) {
-      const row = document.createElement("p");
-      const key = document.createElement("strong");
-      key.textContent = `${label}: `;
-      row.append(key, document.createTextNode(String(value ?? "Not declared")));
-      section.append(row);
-    }
-    apkReport.append(section);
-  };
-  addSection("Application", [
-    ["Name", report.application.application_name],
-    ["Package", report.application.package_name],
-    ["Version", `${report.application.version_name || "unknown"} (${report.application.version_code || "unknown"})`],
-    ["SDK", `min ${report.application.min_sdk || "unknown"} · target ${report.application.target_sdk || "unknown"}`],
-    ["File size", `${report.file.size_bytes.toLocaleString()} bytes`],
-    ["SHA-256", report.file.sha256],
-    ["Execution", report.execution]
-  ]);
-  addSection("Components", [
-    ["Activities / services / receivers / providers", Object.entries(report.component_counts).map(([key, value]) => `${key} ${value}`).join(" · ")],
-    ["Exported components", report.components.filter((component) => component.exported).map((component) => component.name).join(", ") || "None declared"]
-  ]);
-  addSection("Permissions", [
-    ["Requested", report.permissions.join(", ") || "None"],
-    ["Permission evidence", report.permission_analysis.filter((item) => item.type === "sensitive_permission").map((item) => `${item.permission}: ${item.what_it_allows} ${item.context}`).join(" | ") || "No listed sensitive permissions"]
-  ]);
-  addSection("Static findings", [
-    ["Evidence", report.risk_assessment.findings.map((item) => `${item.type}: ${item.evidence || JSON.stringify(item.evidence ?? "")}`).join(" | ") || "No listed findings"],
-    ["Known hash", report.risk_assessment.findings.find((item) => item.type === "known_hash_match")?.indicator?.classification || "No local hash match"],
-    ["Embedded domains", report.embedded_domains.join(", ") || "None found"],
-    ["Signing certificate", `${report.signing_certificate.status}; certificate details: ${report.signing_certificate.certificates.length}`],
-    ["Recommendation", report.risk_assessment.recommendation]
-  ]);
-  const limitations = document.createElement("p");
-  limitations.className = "disclaimer";
-  limitations.textContent = report.risk_assessment.limitations.join(" ");
-  apkReport.append(limitations);
+  box.append(heading);
+  const section = document.createElement("section");
+  section.className = "apk-report-section";
+  const title = document.createElement("h3");
+  title.textContent = "File identity";
+  section.append(title);
+  addLine(section, "Name", report.file.name);
+  addLine(section, "Size", report.file.size_bytes + " bytes");
+  addLine(section, "SHA-256", report.file.sha256);
+  addLine(section, "Execution", report.execution);
+  addLine(section, "Visible permission strings", featureNames(report.permissions_visible_in_strings));
+  addLine(section, "Visible URLs", report.urls_visible_in_strings.join(", ") || "None found");
+  addLine(section, "Findings", report.findings.join(" "));
+  box.append(section);
+  const note = document.createElement("p");
+  note.className = "disclaimer";
+  note.textContent = report.limitations.join(" ");
+  box.append(note);
 }
-
-apkInput.addEventListener("change", () => {
-  const file = apkInput.files?.[0];
-  if (!file) return;
-  document.querySelector("#apk-file-name").textContent = `${file.name} · ${file.size.toLocaleString()} bytes`;
-  inspectApk(file);
-});
-
-document.querySelector("#sample-apk").addEventListener("click", async () => {
-  apkProgress.textContent = "Preparing labeled synthetic APK fixture…";
+async function processApk(file, synthetic) {
+  setText("#apk-progress", "Inspecting file locally. APK execution is disabled.");
+  $("#apk-report").textContent = "";
   try {
-    const response = await fetch("/api/phone-guard/sample");
-    if (!response.ok) throw new Error("Could not load synthetic fixture");
-    const blob = await response.blob();
-    const file = new File([blob], "airus-synthetic-fixture.apk", { type: "application/vnd.android.package-archive" });
-    document.querySelector("#apk-file-name").textContent = `${file.name} · synthetic fixture`;
-    await inspectApk(file, true);
+    latestApkReport = await inspectApk(file, synthetic);
+    renderApkReport(latestApkReport);
+    $("#apk-download").disabled = false;
+    setText("#apk-progress", "Local triage complete. This is not a full manifest inspection.");
   } catch (error) {
-    apkProgress.textContent = `Sample fixture unavailable: ${error.message}`;
+    latestApkReport = null;
+    $("#apk-download").disabled = true;
+    setText("#apk-progress", "Inspection failed: " + error.message);
   }
+}
+$("#apk-file").addEventListener("change", () => {
+  const file = $("#apk-file").files && $("#apk-file").files[0];
+  if (!file) return;
+  setText("#apk-file-name", file.name + " · " + file.size.toLocaleString() + " bytes");
+  processApk(file, false);
 });
-
-apkDownload.addEventListener("click", () => {
+$("#sample-apk").addEventListener("click", () => {
+  const content = "AIRUS SYNTHETIC APK FIXTURE\nandroid.permission.READ_SMS\nandroid.permission.RECEIVE_SMS\nhttps://example.invalid/demo";
+  const file = new File([content], "airus-synthetic-fixture.apk", { type: "application/octet-stream" });
+  setText("#apk-file-name", file.name + " · synthetic fixture");
+  processApk(file, true);
+});
+$("#apk-download").addEventListener("click", () => {
   if (!latestApkReport) return;
   const blob = new Blob([JSON.stringify(latestApkReport, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = `airus-phone-guard-${latestApkReport.file.sha256.slice(0, 12)}.json`;
+  link.href = url;
+  link.download = "airus-phone-guard-" + latestApkReport.file.sha256.slice(0, 12) + ".json";
   link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1_000);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+$("#theme-toggle").addEventListener("click", () => document.body.classList.toggle("light"));
+document.querySelectorAll(".pillar").forEach((pillar) => {
+  pillar.addEventListener("click", () => {
+    document.querySelectorAll(".pillar").forEach((item) => item.classList.remove("active"));
+    pillar.classList.add("active");
+  });
 });
