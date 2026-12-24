@@ -1,6 +1,7 @@
 """Static contract checks for the AIRUS browser interface."""
 
 from html.parser import HTMLParser
+import json
 from pathlib import Path
 import re
 import unittest
@@ -35,6 +36,20 @@ class WebContractTests(unittest.TestCase):
             set(),
             "JavaScript references HTML IDs that do not exist",
         )
+
+    def test_web_app_manifest_is_valid_and_scoped_to_project_path(self):
+        manifest = json.loads((WEB / "manifest.webmanifest").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["short_name"], "AIRUS")
+        self.assertEqual(manifest["start_url"], "./")
+        self.assertEqual(manifest["scope"], "./")
+        self.assertEqual(manifest["display"], "standalone")
+        self.assertTrue(manifest["icons"])
+
+    def test_service_worker_keeps_api_requests_network_only(self):
+        worker = (WEB / "sw.js").read_text(encoding="utf-8")
+        self.assertIn('if (request.method !== "GET") return;', worker)
+        self.assertIn('url.pathname.includes("/api/")', worker)
+        self.assertIn('caches.match(INDEX_URL)', worker)
 
     def test_trap_session_stop_control_is_present_and_initially_disabled(self):
         html = (WEB / "index.html").read_text(encoding="utf-8")
