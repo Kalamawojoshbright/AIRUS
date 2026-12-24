@@ -216,6 +216,46 @@ class AirusHandler(BaseHTTPRequestHandler):
             if path == "/api/analyze":
                 result = analyze_hybrid(payload.get("message"), get_inference())
                 self._send_json(200, result)
+            elif path == "/api/trap/engage":
+                message = payload.get("message")
+                analysis = analyze_message(message)
+                extracted = extract_features(message)
+                store = get_immunity_store()
+                comparison = store.compare(extracted["features"])
+                if comparison["result"] == "new_or_unknown" and extracted["features"]:
+                    store.add_unverified_report(extracted["features"], extracted["category"])
+                if len(_decoy_sessions) >= 100:
+                    raise ValueError("too many active demo sessions")
+                session_id = secrets.token_urlsafe(24)
+                first_reply = decoy_reply_ai(message, [], get_inference())
+                history = [
+                    {"role": "user", "content": message},
+                    {"role": "assistant", "content": str(first_reply["reply"])},
+                ]
+                _decoy_sessions[session_id] = {
+                    "created": time.monotonic(),
+                    "history": history[-10:],
+                    "personality": "cautious_verification",
+                }
+                self._send_json(
+                    200,
+                    {
+                        "session_id": session_id,
+                        "classification": analysis["classification"],
+                        "findings": analysis["findings"],
+                        "urls": analysis["urls"],
+                        "scam_dna": analysis["scam_dna"],
+                        "threat_intelligence": {
+                            "comparison": comparison,
+                            "source": "local_synthetic_fixtures_and_user_reports",
+                            "authorship_claim": "pattern similarity does not establish common authorship",
+                        },
+                        "decoy": first_reply,
+                        "external_contact": "none",
+                        "persistent_message_storage": False,
+                        "session_retention": "in_memory_until_end_or_30_minute_expiry",
+                    },
+                )
             elif path == "/api/decoy/start":
                 if len(_decoy_sessions) >= 100:
                     raise ValueError("too many active demo sessions")
@@ -247,6 +287,23 @@ class AirusHandler(BaseHTTPRequestHandler):
                 message = payload.get("message")
                 history = session["history"]
                 result = decoy_reply_ai(message, history, get_inference())
+                analysis = analyze_message(message)
+                extracted = extract_features(message)
+                store = get_immunity_store()
+                comparison = store.compare(extracted["features"])
+                if comparison["result"] == "new_or_unknown" and extracted["features"]:
+                    store.add_unverified_report(extracted["features"], extracted["category"])
+                result["analysis"] = {
+                    "classification": analysis["classification"],
+                    "findings": analysis["findings"],
+                    "urls": analysis["urls"],
+                    "scam_dna": analysis["scam_dna"],
+                }
+                result["threat_intelligence"] = {
+                    "comparison": comparison,
+                    "source": "local_synthetic_fixtures_and_user_reports",
+                    "authorship_claim": "pattern similarity does not establish common authorship",
+                }
                 history.append({"role": "user", "content": str(message)})
                 history.append({"role": "assistant", "content": str(result["reply"])})
                 session["history"] = history[-10:]
