@@ -17,7 +17,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Check browser JavaScript syntax
-        run: node --check web/app.js
+        run: node --check web/app.js && node --check web/sw.js
       - run: python -m unittest discover -s tests -v
         env:
           AIRUS_AI_PROVIDER: ${{ vars.AIRUS_AI_PROVIDER || 'huggingface' }}
