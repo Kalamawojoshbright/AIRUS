@@ -1,6 +1,7 @@
 "use strict";
 
 const CACHE_NAME = "airus-shell-v1";
+const INDEX_URL = new URL("./index.html", self.registration.scope).href;
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -42,11 +43,11 @@ self.addEventListener("fetch", (event) => {
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put("./index.html", copy));
+            caches.open(CACHE_NAME).then((cache) => cache.put(INDEX_URL, copy));
           }
           return response;
         })
-        .catch(() => caches.match("./index.html"))
+        .catch(() => caches.match(INDEX_URL))
     );
     return;
   }
