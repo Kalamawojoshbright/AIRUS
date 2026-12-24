@@ -84,6 +84,17 @@ for demonstrations and education, not device-wide protection or emergency
 incident reporting. The Python server has additional capabilities described
 above, but it is not hosted by GitHub Pages.
 
+### Install the offline demo on Android
+
+1. Open the GitHub Pages URL in Chrome while online and allow the page to finish loading.
+2. Open Chrome's menu and choose **Install app** or **Add to Home screen** (wording varies).
+3. After the first successful load, the service worker caches the static app shell.
+4. Reopen AIRUS from the home screen; local message and link checks can run offline.
+
+The offline cache contains only the public app shell. It does not cache submitted
+messages, evidence reports, or API responses. Backend-only functions still need
+a reachable Python server and are not made available by offline caching.
+
 ## Tests
 
 ```sh
