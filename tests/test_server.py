@@ -69,6 +69,38 @@ class HttpApiTests(unittest.TestCase):
         self.assertIn("ai_analysis", result)
         self.assertIn("combined_assessment", result)
 
+    def test_trap_engage_scans_message_and_starts_contained_decoy(self):
+        status, result = self.request(
+            "/api/trap/engage",
+            {"message": "URGENT: Mobile Money account blocked. Send your OTP now."},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["classification"], "suspicious")
+        self.assertTrue(result["findings"])
+        self.assertEqual(result["external_contact"], "none")
+        self.assertFalse(result["persistent_message_storage"])
+        self.assertEqual(result["decoy"]["external_contact"], "none")
+        self.assertIn(result["decoy"]["mode"], {"scripted_fallback", "safety_guard", "real_ai"})
+        self.assertEqual(result["threat_intelligence"]["source"], "local_synthetic_fixtures_and_user_reports")
+        self.assertNotIn("original_message", result)
+        self.assertIn(result["session_id"], server._decoy_sessions)
+
+    def test_trap_engagement_continues_and_tracks_followup_indicators(self):
+        status, started = self.request(
+            "/api/trap/engage",
+            {"message": "Hello, I need help with your account."},
+        )
+        self.assertEqual(status, 200)
+        status, reply = self.request(
+            "/api/decoy/reply",
+            {"session_id": started["session_id"], "message": "Send your PIN to receive the refund."},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(reply["external_contact"], "none")
+        self.assertEqual(reply["analysis"]["classification"], "needs_review")
+        self.assertIn("credential_request", [item["code"] for item in reply["analysis"]["findings"]])
+        self.assertIn("threat_intelligence", reply)
+
     def test_decoy_session_context_and_explicit_mode(self):
         status, started = self.request("/api/decoy/start", {})
         self.assertEqual(status, 200)
