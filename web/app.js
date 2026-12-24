@@ -269,6 +269,27 @@ $("#decoy-form").addEventListener("submit", async (event) => {
 
 /* TRAP HUNTER: local-only triage plus a scripted decoy engagement simulation. */
 let latestTrapReport = null;
+async function endTrapSession() {
+  const sessionId = activeTrapSessionId;
+  activeTrapSessionId = null;
+  $("#trap-end-button").disabled = true;
+  if (sessionId) {
+    try {
+      await fetch("/api/decoy/end", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: sessionId })
+      });
+    } catch (_error) {}
+  }
+  setText("#trap-hunt-status", "SESSION ENDED · No external contact was made.");
+  if (latestTrapReport) {
+    latestTrapReport.session_ended_by_user = true;
+    appendTrapTimeline("SESSION ENDED", "The contained decoy session was closed by the user.");
+    setText("#trap-event-count", 5 + (latestTrapReport.follow_up_events || []).length + 1);
+  }
+}
+$("#trap-end-button").addEventListener("click", endTrapSession);
 function trapRiskScore(analysis) {
   const weights = { credential_request: 30, urgent_action: 18, payment_action: 24, impersonation_claim: 14, suspicious_url: 18 };
   const score = Math.min(100, analysis.scam_dna.features.reduce((sum, feature) => sum + (weights[feature] || 8), 0));
@@ -314,6 +335,7 @@ $("#trap-scan-form").addEventListener("submit", async (event) => {
   if (!message) return;
   button.disabled = true;
   button.textContent = "Scanning locally…";
+  if (activeTrapSessionId) await endTrapSession();
   $("#trap-hunt-status").textContent = "Checking message patterns and preparing an isolated decoy simulation…";
   $("#trap-timeline").replaceChildren();
   try {
@@ -377,6 +399,7 @@ $("#trap-scan-form").addEventListener("submit", async (event) => {
       ]
     };
     $("#trap-export-button").disabled = false;
+    $("#trap-end-button").disabled = false;
   } catch (error) {
     $("#trap-hunt-status").textContent = "Scan failed: " + error.message;
   } finally {
