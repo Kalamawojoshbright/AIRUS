@@ -215,6 +215,117 @@ $("#decoy-form").addEventListener("submit", (event) => {
   input.value = "";
 });
 
+
+/* TRAP HUNTER: local-only triage plus a scripted decoy engagement simulation. */
+let latestTrapReport = null;
+function trapRiskScore(analysis) {
+  const weights = { credential_request: 30, urgent_action: 18, payment_action: 24, impersonation_claim: 14, suspicious_url: 18 };
+  const score = Math.min(100, analysis.scam_dna.features.reduce((sum, feature) => sum + (weights[feature] || 8), 0));
+  return { score: score, level: score >= 65 ? "HIGH" : score >= 30 ? "REVIEW" : "LOW" };
+}
+function appendTrapTimeline(title, detail) {
+  const item = document.createElement("li");
+  const strong = document.createElement("strong");
+  strong.textContent = title;
+  const span = document.createElement("span");
+  span.textContent = detail;
+  item.append(strong, span);
+  $("#trap-timeline").append(item);
+}
+function renderTrapFindings(analysis) {
+  const container = $("#trap-findings");
+  container.replaceChildren();
+  if (!analysis.findings.length) {
+    container.textContent = "No configured warning patterns matched. This is not proof that the message is safe.";
+    return;
+  }
+  const list = document.createElement("ul");
+  analysis.findings.forEach((finding) => {
+    const item = document.createElement("li");
+    item.textContent = finding.explanation;
+    list.append(item);
+  });
+  container.append(list);
+}
+function createTrapSequence(features) {
+  return [
+    ["DECOY ACTIVATED", "A synthetic phone profile is loaded. No real contacts, files, accounts or payments are exposed."],
+    ["ENGAGEMENT STEP 1", "Decoy reply: “I want to verify this properly. Which official service should I check?”"],
+    ["ENGAGEMENT STEP 2", "Decoy reply: “I cannot share private codes or make a rushed payment. Can you explain the request?”"],
+    ["INDICATORS RECORDED", "Detected pattern labels: " + (features.length ? featureNames(features) : "no configured indicators")],
+    ["SESSION CONTAINED", "Simulation ended locally. No message was sent and no external device was accessed."]
+  ];
+}
+$("#trap-scan-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $("#trap-scan-button");
+  const message = $("#trap-message").value.trim();
+  if (!message) return;
+  button.disabled = true;
+  button.textContent = "Scanning locally…";
+  $("#trap-hunt-status").textContent = "Checking message patterns and preparing an isolated decoy simulation…";
+  $("#trap-timeline").replaceChildren();
+  try {
+    const analysis = await analyzeMessage(message);
+    const risk = trapRiskScore(analysis);
+    const sequence = createTrapSequence(analysis.scam_dna.features);
+    setText("#trap-risk-score", risk.score + "/100");
+    setText("#trap-risk-level", risk.level);
+    setText("#trap-indicator-count", analysis.findings.length);
+    setText("#trap-event-count", sequence.length);
+    renderTrapFindings(analysis);
+    sequence.forEach((step) => appendTrapTimeline(step[0], step[1]));
+    $("#trap-hunt-status").textContent = "SCAN COMPLETE · DECOY SIMULATION COMPLETE · NO OUTBOUND CONTACT";
+    latestTrapReport = {
+      report_version: 1,
+      created_at: new Date().toISOString(),
+      mode: "local_rules_and_scripted_simulation",
+      message_sha256: await sha256(message),
+      original_message_stored: false,
+      risk_score: risk.score,
+      risk_level: risk.level,
+      classification: analysis.classification,
+      indicators: analysis.scam_dna.features,
+      findings: analysis.findings,
+      scam_dna_sha256: analysis.scam_dna.sha256,
+      simulated_events: sequence,
+      limitations: [
+        "This is a local browser prototype, not a live honeypot connection.",
+        "The score is an unvalidated heuristic, not a probability of fraud.",
+        "No sender identity, location, account ownership or guilt is established.",
+        "No messages are sent and no third-party device or account is accessed."
+      ]
+    };
+    $("#trap-export-button").disabled = false;
+  } catch (error) {
+    $("#trap-hunt-status").textContent = "Scan failed: " + error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = "Scan & run decoy simulation →";
+  }
+});
+$("#trap-export-button").addEventListener("click", async () => {
+  if (!latestTrapReport) return;
+  const button = $("#trap-export-button");
+  button.disabled = true;
+  try {
+    const report = { ...latestTrapReport };
+    report.report_sha256 = await sha256(JSON.stringify(report));
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "airus-trap-report-" + Date.now() + ".json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    $("#trap-hunt-status").textContent = "Privacy-minimized report downloaded. Original message text was not included.";
+  } catch (error) {
+    $("#trap-hunt-status").textContent = "Report export failed: " + error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
 /* PROSECUTE: create an evidence file locally; nothing is uploaded. */
 $("#export-button").addEventListener("click", async () => {
   if (!latestAnalysis) return;
