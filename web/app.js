@@ -1,6 +1,15 @@
 /* AIRUS web client: local-first prototype with optional same-origin backend support. */
 "use strict";
 
+// Cache the public demo shell for offline use. API requests remain network-only.
+if ("serviceWorker" in navigator && window.location.protocol === "https:") {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {
+      // Offline caching is an enhancement; the browser demo still works without it.
+    });
+  });
+}
+
 const $ = (selector) => document.querySelector(selector);
 const samples = {
   scam: "URGENT: Your Mobile Money account is blocked. Send your verification code immediately to restore access.",
