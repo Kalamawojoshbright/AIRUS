@@ -34,7 +34,7 @@
 
       <nav class="pillar-nav" aria-label="AIRUS protection pillars">
         <a class="pillar active" href="#unmask"><span>01</span> UNMASK</a>
-        <a class="pillar" href="#decoy"><span>02</span> TRAP <i>SIMULATION</i></a>
+        <a class="pillar" href="#decoy"><span>02</span> TRAP <i>HUNTER</i></a>
         <a class="pillar" href="#scam-dna"><span>03</span> PREDICT <i>FOUNDATION</i></a>
         <a class="pillar" href="#evidence"><span>04</span> PROSECUTE</a>
         <a class="pillar" href="#immunity"><span>05</span> IMMUNITY <i>SIMULATION</i></a>
@@ -96,6 +96,32 @@
             <button class="secondary-button" type="submit">Continue simulation</button>
           </form>
           <p id="decoy-tactic" class="tactic-note">Recognized tactic: credential pressure · local script</p>
+          <div class="trap-hunter">
+            <div class="trap-hunter-heading">
+              <div><p class="eyebrow">TRAP HUNTER · MESSAGE TRIAGE</p><h3>Find the warning signs</h3></div>
+              <span class="tag amber-tag">ISOLATED DEMO</span>
+            </div>
+            <p class="muted">Paste a suspicious message with personal details removed. AIRUS checks its wording, scores visible warning signs, then runs a decoy engagement simulation. Nothing is sent to the sender.</p>
+            <form id="trap-scan-form" class="trap-scan-form">
+              <label for="trap-message">Suspicious message to inspect</label>
+              <textarea id="trap-message" maxlength="5000" placeholder="Example: Your mobile money account is blocked. Send your OTP now to reverse the transaction." required></textarea>
+              <button id="trap-scan-button" class="primary-button" type="submit">Scan &amp; run decoy simulation →</button>
+            </form>
+            <div id="trap-hunt-status" class="trap-hunt-status" aria-live="polite">Waiting for a message. No real person is contacted.</div>
+            <div class="trap-metrics">
+              <div><strong id="trap-risk-score">—</strong><span>HEURISTIC RISK</span></div>
+              <div><strong id="trap-risk-level">WAITING</strong><span>ASSESSMENT</span></div>
+              <div><strong id="trap-indicator-count">0</strong><span>INDICATORS</span></div>
+              <div><strong id="trap-event-count">0</strong><span>SIMULATED EVENTS</span></div>
+            </div>
+            <div id="trap-findings" class="trap-findings">Findings will appear here after a scan.</div>
+            <div class="trap-timeline-wrap">
+              <div class="trap-timeline-title">DECOY ENGAGEMENT TIMELINE</div>
+              <ol id="trap-timeline" class="trap-timeline"><li>Awaiting scan.</li></ol>
+            </div>
+            <button id="trap-export-button" class="secondary-button" type="button" disabled>Export privacy-minimized evidence JSON ↓</button>
+            <p class="disclaimer">Prototype: local rules and scripted replies only. It cannot identify a person's real identity, trace a phone, contact a sender, or confirm a crime.</p>
+          </div>
         </article>
 
         <article class="panel dna-panel" id="scam-dna">
