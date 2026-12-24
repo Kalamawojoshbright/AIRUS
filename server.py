@@ -51,6 +51,21 @@ _session_id_re = re.compile(r"[A-Za-z0-9_-]{16,128}")
 _inference = None
 _immunity_store = None
 
+DECOY_SESSION_TTL_SECONDS = 1_800
+
+
+def _prune_decoy_sessions() -> None:
+    """Remove expired in-memory decoy sessions before enforcing the session cap."""
+    now = time.monotonic()
+    expired = [
+        session_id
+        for session_id, session in _decoy_sessions.items()
+        if now - float(session.get("created", 0)) > DECOY_SESSION_TTL_SECONDS
+    ]
+    for session_id in expired:
+        _decoy_sessions.pop(session_id, None)
+
+
 
 def get_inference() -> AIInference:
     global _inference
@@ -208,6 +223,7 @@ class AirusHandler(BaseHTTPRequestHandler):
         if self._limited():
             return
         path = urlsplit(self.path).path
+        _prune_decoy_sessions()
         if path == "/api/phone-guard/analyze":
             self._handle_apk_upload()
             return
