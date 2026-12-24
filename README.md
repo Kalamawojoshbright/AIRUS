@@ -1,11 +1,9 @@
 # AIRUS
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Kalamawojoshbright/AIRUS)
-
-The free Render Blueprint deploys the Python backend and serves the same AIRUS
-web interface. After deployment, open the service's `onrender.com` URL. The
-GitHub Pages site remains a browser-only fallback; the backend-connected TRAP
-session runs on the Render-hosted site.
+The public demo is hosted on GitHub Pages. It is a browser-only demonstration;
+the Python API can be run locally with `python server.py`. No hosted backend
+is currently required for the public demo, and backend-only features are not
+available on the Pages URL.
 
 AIRUS is an AI phone-bodyguard research prototype by KalaX Technologies. It is
 designed to help people identify, understand, contain, and report digital
