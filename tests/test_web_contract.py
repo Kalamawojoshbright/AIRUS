@@ -28,7 +28,7 @@ class WebContractTests(unittest.TestCase):
         parser = _IdParser()
         parser.feed(html)
 
-        selectors = set(re.findall(r'\\$\\("#([A-Za-z0-9_-]+)"\\)', javascript))
+        selectors = set(re.findall(r'\$("#([A-Za-z0-9_-]+)"\)', javascript))
         self.assertTrue(selectors, "expected the app to use explicit ID selectors")
         self.assertEqual(
             selectors - parser.ids,
@@ -40,7 +40,7 @@ class WebContractTests(unittest.TestCase):
         html = (WEB / "index.html").read_text(encoding="utf-8")
         self.assertRegex(
             html,
-            r'<button\\b(?=[^>]*\\bid="trap-end-button")(?=[^>]*\\bdisabled)[^>]*>',
+            r'<button\b(?=[^>]*\bid="trap-end-button")(?=[^>]*\bdisabled)[^>]*>',
         )
 
 
