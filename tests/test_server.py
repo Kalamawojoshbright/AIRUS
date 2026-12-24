@@ -85,6 +85,23 @@ class HttpApiTests(unittest.TestCase):
         self.assertNotIn("original_message", result)
         self.assertIn(result["session_id"], server._decoy_sessions)
 
+    def test_expired_decoy_sessions_are_pruned_before_new_engagement(self):
+        import time
+
+        expired_id = "expired-session-id-1234"
+        server._decoy_sessions[expired_id] = {
+            "created": time.monotonic() - server.DECOY_SESSION_TTL_SECONDS - 1,
+            "history": [],
+            "personality": "cautious_verification",
+        }
+        status, result = self.request(
+            "/api/trap/engage",
+            {"message": "Please explain this account request."},
+        )
+        self.assertEqual(status, 200)
+        self.assertNotIn(expired_id, server._decoy_sessions)
+        self.assertIn(result["session_id"], server._decoy_sessions)
+
     def test_trap_engagement_continues_and_tracks_followup_indicators(self):
         status, started = self.request(
             "/api/trap/engage",
