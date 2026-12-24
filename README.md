@@ -20,8 +20,12 @@ address and port.
 
 - **Unmask:** combines explainable deterministic indicators with configurable
   AI inference. Rule and AI findings are returned separately.
-- **Trap:** supports contextual AI Decoy conversations. It
-  never contacts a phone number, account, or external service.
+- **Trap:** `POST /api/trap/engage` analyses an incoming message, compares its
+  pattern against local Immunity signatures, starts a contextual Decoy session,
+  and returns a safe first reply. Follow-up messages use `/api/decoy/reply`.
+  Sessions stay in memory for up to 30 minutes; no sender is contacted and no
+  real account/device is accessed. This is an intake API, not an SMS/WhatsApp
+  connector: a separately authorized provider integration must deliver messages.
 - **Fallback:** clearly labeled scripted replies are used only when AI is
   unavailable or the request triggers a local safety guard.
 - **Scam DNA:** produces a compact fingerprint from detected pattern labels,
