@@ -229,6 +229,7 @@ $("#decoy-form").addEventListener("submit", async (event) => {
     });
     latestTrapReport.indicators = mergedFeatures;
     latestTrapReport.findings = Array.from(mergedFindings.values());
+    latestTrapReport.scam_dna_sha256 = await sha256(JSON.stringify({ version: 1, features: mergedFeatures }));
     latestTrapReport.follow_up_events = latestTrapReport.follow_up_events || [];
     latestTrapReport.follow_up_events.push({
       message_sha256: await sha256(value),
