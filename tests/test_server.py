@@ -130,6 +130,19 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(reply["external_contact"], "none")
         self.assertIn(reply["mode"], {"real_ai", "scripted_fallback", "safety_guard"})
 
+    def test_concurrent_decoy_starts_create_unique_sessions(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            responses = list(pool.map(
+                lambda _: self.request("/api/decoy/start", {}),
+                range(12),
+            ))
+        self.assertTrue(all(status == 200 for status, _ in responses))
+        session_ids = [result["session_id"] for _, result in responses]
+        self.assertEqual(len(set(session_ids)), 12)
+        self.assertTrue(all(session_id in server._decoy_sessions for session_id in session_ids))
+
     def test_decoy_end_closes_session_and_prevents_followup(self):
         status, started = self.request("/api/decoy/start", {})
         self.assertEqual(status, 200)
