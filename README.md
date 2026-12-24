@@ -49,6 +49,30 @@ benchmark methodology, milestones, and limitations.
 See [PHONE GUARD documentation](docs/phone-guard.md) for APK format handling,
 permission evidence, risk scoring, safe upload, and analysis limits.
 
+
+## GitHub Pages browser demo
+
+The `web/` directory is a separate static, browser-only demonstration and is
+deployed through GitHub Actions. It does not run `server.py`, connect to an
+AI provider, or use a live threat-intelligence service.
+
+- **Unmask:** deterministic message-pattern rules.
+- **Link Guard:** local URL-structure checks; it never opens or fetches a URL.
+- **TRAP:** scripted decoy conversation; no real person is contacted.
+- **Scam DNA / Immunity:** local feature fingerprints and browser-local pattern
+  comparisons; the three-node exchange is simulated.
+- **PREDICT:** synthetic district dashboard for Kamuli, Jinja, Mbale and
+  Kampala. All displayed values are fictional demonstration data.
+- **PROSECUTE:** downloadable JSON evidence with a SHA-256 integrity digest.
+- **Phone Guard:** limited printable-string triage of APK bytes, not full
+  Android binary manifest parsing. APKs are never executed.
+
+URL and message scores are rule-based indicators, not calibrated fraud
+probabilities. A clean result does not establish safety. The Pages edition is
+for demonstrations and education, not device-wide protection or emergency
+incident reporting. The Python server has additional capabilities described
+above, but it is not hosted by GitHub Pages.
+
 ## Tests
 
 ```sh
