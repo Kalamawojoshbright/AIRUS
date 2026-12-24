@@ -1,4 +1,4 @@
-/* AIRUS GitHub Pages edition: browser-only prototype. No backend or external service calls. */
+/* AIRUS web client: local-first prototype with optional same-origin backend support. */
 "use strict";
 
 const $ = (selector) => document.querySelector(selector);
@@ -216,6 +216,39 @@ $("#decoy-form").addEventListener("submit", async (event) => {
     }
   }
   if (!result) result = decoyReply(value);
+  let followUpAnalysis = result.analysis || null;
+  if (!followUpAnalysis) {
+    try { followUpAnalysis = await analyzeMessage(value); } catch (_error) { followUpAnalysis = null; }
+  }
+  if (latestTrapReport && followUpAnalysis) {
+    const followUpFeatures = followUpAnalysis.scam_dna.features || [];
+    const mergedFeatures = Array.from(new Set([...(latestTrapReport.indicators || []), ...followUpFeatures])).sort();
+    const mergedFindings = new Map();
+    [...(latestTrapReport.findings || []), ...(followUpAnalysis.findings || [])].forEach((finding) => {
+      if (finding && finding.code) mergedFindings.set(finding.code, finding);
+    });
+    latestTrapReport.indicators = mergedFeatures;
+    latestTrapReport.findings = Array.from(mergedFindings.values());
+    latestTrapReport.follow_up_events = latestTrapReport.follow_up_events || [];
+    latestTrapReport.follow_up_events.push({
+      message_sha256: await sha256(value),
+      classification: followUpAnalysis.classification,
+      indicators: followUpFeatures,
+      mode: modeLabel,
+      original_message_stored: false
+    });
+    const aggregate = { scam_dna: { features: mergedFeatures } };
+    const aggregateRisk = trapRiskScore(aggregate);
+    latestTrapReport.risk_score = aggregateRisk.score;
+    latestTrapReport.risk_level = aggregateRisk.level;
+    latestTrapReport.classification = mergedFeatures.length >= 2 ? "suspicious" : mergedFeatures.length ? "needs_review" : "no_rule_match";
+    setText("#trap-risk-score", aggregateRisk.score + "/100");
+    setText("#trap-risk-level", aggregateRisk.level);
+    setText("#trap-indicator-count", latestTrapReport.findings.length);
+    setText("#trap-event-count", 5 + latestTrapReport.follow_up_events.length);
+    renderTrapFindings({ findings: latestTrapReport.findings });
+    appendTrapTimeline("FOLLOW-UP INDICATORS RECORDED", followUpFeatures.length ? featureNames(followUpFeatures) : "No configured warning patterns matched in this turn.");
+  }
   const userBubble = document.createElement("div");
   userBubble.className = "chat-bubble simulated";
   const userLabel = document.createElement("span");
@@ -334,6 +367,7 @@ $("#trap-scan-form").addEventListener("submit", async (event) => {
       scam_dna_sha256: analysis.scam_dna.sha256,
       threat_intelligence: backend ? backend.threat_intelligence : "browser_fallback_no_backend",
       simulated_events: sequence,
+      follow_up_events: [],
       limitations: [
         "The risk score is an unvalidated heuristic, not a probability of fraud.",
         "No sender identity, location, account ownership or guilt is established.",
