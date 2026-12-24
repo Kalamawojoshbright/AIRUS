@@ -232,6 +232,8 @@ $("#export-button").addEventListener("click", async () => {
       retention: "created_in_browser_downloaded_by_user_not_uploaded",
       limitations: ["Rule-based prototype only", "No AI provider or live threat-intelligence feed", "This report is not an official police report"]
     };
+    report.report_sha256 = await sha256(JSON.stringify(report));
+    report.integrity_note = "SHA-256 covers the report fields before report_sha256 and integrity_note were added. This helps detect later changes; it does not prove who created the report.";
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -466,3 +468,161 @@ document.querySelectorAll(".pillar").forEach((pillar) => {
     pillar.classList.add("active");
   });
 });
+
+
+/* LINK GUARD: deterministic URL-structure inspection. Never fetches or opens a URL. */
+const knownShorteners = new Set(["bit.ly","tinyurl.com","t.co","is.gd","ow.ly","cutt.ly","rb.gy","tiny.cc"]);
+const brandDomains = {
+  "mtn": ["mtn.co.ug"],
+  "airtel": ["airtel.co.ug"],
+  "stanbic": ["stanbicbank.co.ug"],
+  "dfcu": ["dfcugroup.com"],
+  "centenary": ["centenarybank.co.ug"],
+  "ura": ["ura.go.ug"],
+  "umeme": ["umeme.co.ug"],
+  "postbank": ["postbank.co.ug"]
+};
+const riskyTlds = new Set(["zip","mov","top","click","work","support","live","rest"]);
+function isIpHost(host) {
+  return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || /^\[[0-9a-f:]+\]$/i.test(host);
+}
+function inspectLink(raw) {
+  const input = raw.trim();
+  if (!input || input.length > 2048) throw new Error("Enter a URL under 2,048 characters.");
+  let parsed;
+  try { parsed = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? input : "https://" + input); }
+  catch (_error) { throw new Error("That does not look like a valid web address."); }
+  if (!["http:","https:"].includes(parsed.protocol)) throw new Error("Only HTTP and HTTPS addresses can be inspected.");
+  if (!parsed.hostname || !parsed.hostname.includes(".")) throw new Error("Enter a complete domain name.");
+  const host = parsed.hostname.toLowerCase();
+  const labels = host.split(".");
+  const findings = [];
+  let score = 0;
+  const addFinding = (points, label, detail) => { score += points; findings.push({ points, label, detail }); };
+  if (parsed.protocol === "http:") addFinding(25, "Unencrypted HTTP", "The address does not use HTTPS. This does not alone prove fraud.");
+  if (knownShorteners.has(host)) addFinding(25, "Link shortener", "The final destination is hidden behind a shortening service.");
+  if (parsed.username || parsed.password || input.includes("@")) addFinding(25, "Embedded user information", "The URL contains an @ sign or user information that can disguise the destination.");
+  if (isIpHost(host)) addFinding(20, "IP-address destination", "The link points directly to an IP address rather than a conventional domain.");
+  if (host.split(".").some((part) => part.startsWith("xn--"))) addFinding(20, "Internationalized domain label", "A punycode label may conceal look-alike characters. Inspect the domain carefully.");
+  if (labels.length >= 5) addFinding(10, "Many subdomains", "The address has several subdomain levels; check the actual registered domain.");
+  if (parsed.port && !["80","443"].includes(parsed.port)) addFinding(10, "Unusual port", "The address uses a non-standard web port.");
+  const pathQuery = (parsed.pathname + " " + parsed.search).toLowerCase();
+  if (/(login|verify|verification|secure|wallet|claim|reward|refund|account|password|otp|update)/i.test(pathQuery)) {
+    addFinding(10, "Sensitive-action wording", "The path or query mentions login, verification, rewards, or account actions.");
+  }
+  const tld = labels[labels.length - 1];
+  if (riskyTlds.has(tld)) addFinding(10, "Less common top-level domain", "This top-level domain is sometimes abused, but legitimate sites may also use it.");
+  for (const [brand, officialDomains] of Object.entries(brandDomains)) {
+    if (host.includes(brand) && !officialDomains.some((domain) => host === domain || host.endsWith("." + domain))) {
+      addFinding(25, "Possible brand impersonation", "The hostname contains '" + brand + "' but does not match the limited AIRUS reference-domain list. The list may be incomplete.");
+      break;
+    }
+  }
+  score = Math.min(100, score);
+  const level = score >= 50 ? "high" : score >= 25 ? "review" : "low";
+  return {
+    input: input,
+    normalized_url: parsed.href,
+    hostname: host,
+    protocol: parsed.protocol,
+    score: score,
+    level: level,
+    findings: findings,
+    checked_at: new Date().toISOString(),
+    method: "local_url_structure_rules",
+    caveat: "This is not a probability of fraud. AIRUS did not visit the URL, resolve DNS, inspect redirects, check certificates, or query a reputation service."
+  };
+}
+function renderLinkResult(result) {
+  const box = $("#link-result");
+  box.replaceChildren();
+  box.className = "link-result " + (result.level === "high" ? "risk-high" : result.level === "review" ? "risk-review" : "risk-low");
+  const head = document.createElement("div");
+  head.className = "link-risk-head";
+  const label = document.createElement("strong");
+  label.textContent = result.level === "high" ? "Multiple structural warning signs" : result.level === "review" ? "Review this address carefully" : "Few structural warning signs detected";
+  const score = document.createElement("span");
+  score.className = "link-score";
+  score.textContent = result.score + " / 100";
+  head.append(label, score);
+  box.append(head);
+  const host = document.createElement("div");
+  host.className = "link-host";
+  host.textContent = result.normalized_url;
+  box.append(host);
+  const list = document.createElement("ul");
+  list.className = "link-findings";
+  if (result.findings.length) {
+    result.findings.forEach((finding) => {
+      const item = document.createElement("li");
+      item.textContent = finding.label + " (+" + finding.points + "): " + finding.detail;
+      list.append(item);
+    });
+  } else {
+    const item = document.createElement("li");
+    item.textContent = "No configured structural warning rule matched. This does not establish that the site is trustworthy.";
+    list.append(item);
+  }
+  box.append(list);
+  const note = document.createElement("p");
+  note.className = "disclaimer";
+  note.textContent = result.caveat;
+  box.append(note);
+}
+$("#link-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  try { renderLinkResult(inspectLink($("#link-input").value)); }
+  catch (error) {
+    const box = $("#link-result");
+    box.className = "link-result risk-review";
+    box.textContent = "Could not inspect URL: " + error.message;
+  }
+});
+
+/* PREDICT: synthetic district dataset used to demonstrate aggregation only. */
+const syntheticDistrictSignals = {
+  Kamuli: { total: 38, change: "+8% sample variation", categories: [["Mobile-money impersonation",14],["Credential requests",10],["Fake jobs / rewards",8],["Suspicious links",6]] },
+  Jinja: { total: 52, change: "+4% sample variation", categories: [["Mobile-money impersonation",18],["Credential requests",12],["Fake jobs / rewards",9],["Suspicious links",13]] },
+  Mbale: { total: 31, change: "−3% sample variation", categories: [["Mobile-money impersonation",9],["Credential requests",8],["Fake jobs / rewards",7],["Suspicious links",7]] },
+  Kampala: { total: 76, change: "+11% sample variation", categories: [["Mobile-money impersonation",24],["Credential requests",19],["Fake jobs / rewards",14],["Suspicious links",19]] }
+};
+function renderThreatRadar(district) {
+  const data = syntheticDistrictSignals[district] || syntheticDistrictSignals.Kamuli;
+  const summary = $("#radar-summary");
+  summary.replaceChildren();
+  [
+    ["SAMPLE SIGNALS", data.total],
+    ["SAMPLE VARIATION", data.change],
+    ["DATA STATUS", "SYNTHETIC"]
+  ].forEach(([label,value]) => {
+    const metric = document.createElement("div");
+    metric.className = "radar-metric";
+    const strong = document.createElement("strong");
+    strong.textContent = String(value);
+    const span = document.createElement("span");
+    span.textContent = label;
+    metric.append(strong,span);
+    summary.append(metric);
+  });
+  const bars = $("#radar-bars");
+  bars.replaceChildren();
+  const maximum = Math.max(...data.categories.map((item) => item[1]), 1);
+  data.categories.forEach(([label,value]) => {
+    const row = document.createElement("div");
+    row.className = "radar-row";
+    const name = document.createElement("span");
+    name.textContent = label;
+    const track = document.createElement("div");
+    track.className = "radar-track";
+    const fill = document.createElement("div");
+    fill.className = "radar-fill";
+    fill.style.width = Math.round(value / maximum * 100) + "%";
+    track.append(fill);
+    const count = document.createElement("strong");
+    count.textContent = String(value);
+    row.append(name,track,count);
+    bars.append(row);
+  });
+}
+$("#district-select").addEventListener("change", (event) => renderThreatRadar(event.target.value));
+renderThreatRadar($("#district-select").value);
