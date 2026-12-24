@@ -189,3 +189,43 @@ body.light .dna-code { color: #116b5a; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
+
+
+/* AIRUS competition upgrade: Link Guard and synthetic threat radar */
+.link-guard-panel, .threat-radar-panel { margin-top: 18px; padding: 24px; }
+.link-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px; align-items: end; }
+.link-form label { grid-column: 1 / -1; color: var(--muted); font-size: 11px; font-weight: 700; }
+.link-form input, .radar-controls select { width: 100%; min-width: 0; height: 44px; padding: 0 13px; border: 1px solid #294052; border-radius: 8px; outline: none; background: #07141f; color: var(--text); font-size: 12px; }
+.link-form input:focus, .radar-controls select:focus { border-color: var(--accent); }
+.link-result { margin-top: 14px; padding: 15px; border: 1px solid #29404e; border-radius: 9px; background: #091722; color: var(--muted); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
+.link-result.empty-state { color: var(--dim); }
+.link-risk-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: center; margin-bottom: 10px; }
+.link-risk-head strong { font: 700 14px var(--display); }
+.link-score { color: var(--accent); font: 700 22px var(--display); }
+.link-result.risk-review .link-score { color: var(--amber); }
+.link-result.risk-high .link-score { color: #ff9289; }
+.link-host { padding: 9px 11px; border: 1px solid #263e4c; border-radius: 7px; background: rgba(0,0,0,.12); font: 10px var(--mono); overflow-wrap: anywhere; }
+.link-findings { margin: 12px 0 0; padding-left: 18px; }
+.link-findings li { margin: 5px 0; }
+.radar-controls { display: flex; align-items: center; gap: 12px; max-width: 420px; margin: 16px 0; }
+.radar-controls label { color: var(--muted); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.radar-controls select { max-width: 220px; }
+.radar-summary { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 9px; margin: 14px 0; }
+.radar-metric { padding: 13px; border: 1px solid #203544; border-radius: 9px; background: #091722; }
+.radar-metric strong { display: block; color: var(--accent); font: 700 21px var(--display); }
+.radar-metric span { color: var(--dim); font: 8px var(--mono); letter-spacing: .07em; }
+.radar-bars { display: grid; gap: 12px; margin-top: 14px; }
+.radar-row { display: grid; grid-template-columns: minmax(120px, 1fr) 3fr 34px; align-items: center; gap: 10px; color: var(--muted); font-size: 10px; }
+.radar-track { height: 9px; overflow: hidden; border-radius: 99px; background: #20313d; }
+.radar-fill { height: 100%; border-radius: inherit; background: var(--accent); }
+.radar-row strong { color: var(--text); text-align: right; font: 10px var(--mono); }
+body.light .link-form input, body.light .radar-controls select, body.light .link-result, body.light .radar-metric { background: #f7fbfb; color: var(--text); }
+body.light .link-host { background: #edf4f4; }
+@media (max-width: 560px) {
+  .link-form { grid-template-columns: 1fr; }
+  .link-form button { width: 100%; }
+  .radar-controls { align-items: stretch; flex-direction: column; }
+  .radar-controls select { max-width: none; }
+  .radar-summary { grid-template-columns: 1fr 1fr; }
+  .radar-row { grid-template-columns: minmax(95px, 1fr) 2fr 28px; gap: 7px; }
+}
