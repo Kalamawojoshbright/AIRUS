@@ -3,7 +3,6 @@
 const CACHE_NAME = "airus-shell-v1";
 const INDEX_URL = new URL("./index.html", self.registration.scope).href;
 const APP_SHELL = [
-  "./",
   "./index.html",
   "./styles.css",
   "./app.js",
