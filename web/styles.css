@@ -229,3 +229,29 @@ body.light .link-host { background: #edf4f4; }
   .radar-summary { grid-template-columns: 1fr 1fr; }
   .radar-row { grid-template-columns: minmax(95px, 1fr) 2fr 28px; gap: 7px; }
 }
+
+
+/* TRAP HUNTER module */
+.trap-hunter { margin-top: 22px; padding: 17px; border: 1px solid #314738; border-radius: 11px; background: #0a1b22; }
+.trap-hunter-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.trap-hunter-heading h3 { margin: 0; font-size: 16px; letter-spacing: -.02em; }
+.trap-hunter .muted { font-size: 11px; line-height: 1.6; }
+.trap-scan-form { display: grid; gap: 10px; }
+.trap-scan-form textarea { min-height: 94px; }
+.trap-scan-form button { justify-self: start; }
+.trap-hunt-status { margin-top: 13px; padding: 10px 12px; border: 1px solid #29463f; border-radius: 8px; color: var(--accent); background: #0b211f; font: 9px var(--mono); line-height: 1.6; }
+.trap-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 7px; margin: 12px 0; }
+.trap-metrics div { min-width: 0; padding: 10px 7px; border: 1px solid var(--line); border-radius: 8px; background: #081620; text-align: center; }
+.trap-metrics strong, .trap-metrics span { display: block; }
+.trap-metrics strong { overflow-wrap: anywhere; color: var(--amber); font: 700 15px var(--mono); }
+.trap-metrics span { margin-top: 5px; color: var(--dim); font: 7px var(--mono); letter-spacing: .07em; }
+.trap-findings { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; color: #c5d3da; background: #081620; font-size: 10px; line-height: 1.6; }
+.trap-findings ul { margin: 0; padding-left: 16px; }
+.trap-timeline-wrap { margin: 13px 0; }
+.trap-timeline-title { margin-bottom: 8px; color: var(--dim); font: 8px var(--mono); letter-spacing: .1em; }
+.trap-timeline { display: grid; gap: 8px; margin: 0; padding: 0 0 0 20px; }
+.trap-timeline li { padding-left: 3px; color: var(--accent); font-size: 10px; }
+.trap-timeline li strong, .trap-timeline li span { display: block; }
+.trap-timeline li span { margin-top: 3px; color: var(--muted); line-height: 1.5; }
+body.light .trap-hunter, body.light .trap-metrics div, body.light .trap-findings { background: #f7fbfb; color: var(--text); }
+@media (max-width: 480px) { .trap-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } .trap-hunter-heading { flex-direction: column; } }
