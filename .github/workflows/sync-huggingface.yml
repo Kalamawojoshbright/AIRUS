@@ -1,0 +1,32 @@
+name: Sync AIRUS to Hugging Face Space
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - ".github/workflows/sync-huggingface.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: airus-huggingface-sync
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out GitHub source
+        uses: actions/checkout@v6
+
+      - name: Mirror the GitHub web app to Hugging Face
+        uses: huggingface/hub-sync@v0.4.0
+        with:
+          github_repo_id: ${{ github.repository }}
+          huggingface_repo_id: kalamawojoshbright/airus
+          subdirectory: web
+          trusted_publishing: true
